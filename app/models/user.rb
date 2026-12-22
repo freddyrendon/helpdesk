@@ -1,0 +1,59 @@
+class User < ApplicationRecord
+  include TenantScoped
+
+  ROLES = %w[customer agent lead admin].freeze
+  STAFF_ROLES = %w[agent lead admin].freeze
+  AVATAR_COLORS = %w[#2563eb #7c3aed #db2777 #dc2626 #d97706 #16a34a #0891b2 #475569].freeze
+
+  has_secure_password
+  has_many :sessions, dependent: :delete_all
+
+  enum :role, ROLES.index_by(&:itself), default: "customer", validate: true
+
+  normalizes :email, with: ->(email) { email.strip.downcase }
+
+  before_create { self.avatar_color ||= AVATAR_COLORS.sample }
+  after_update :end_sessions, if: -> { saved_change_to_active? && !active? }
+
+  validates :name, presence: true
+  validates :email, presence: true, uniqueness: true,
+                    format: { with: URI::MailTo::EMAIL_REGEXP, allow_blank: true }
+  validates :password, length: { minimum: 8 }, allow_nil: true
+  validate :organization_keeps_an_admin, on: :update
+
+  def staff?
+    STAFF_ROLES.include?(role)
+  end
+
+  def lead_or_admin?
+    lead? || admin?
+  end
+
+  # The role matrix, as booleans the SPA can switch features on.
+  def abilities
+    {
+      manage_settings: admin?,
+      view_settings: lead_or_admin?,
+      publish_kb: lead_or_admin?,
+      view_org_analytics: lead_or_admin?,
+      bulk_assign_any: lead_or_admin?,
+      manage_shared_views: lead_or_admin?
+    }
+  end
+
+  private
+    def organization_keeps_an_admin
+      return unless role_in_database == "admin" && active_in_database
+      return if admin? && active?
+
+      # Locking the organization stops two admins from demoting each other at once.
+      Organization.lock.find(organization_id)
+      return if User.admin.where(organization_id: organization_id, active: true).where.not(id: id).exists?
+
+      errors.add(:base, "Organization needs at least one admin")
+    end
+
+    def end_sessions
+      sessions.delete_all
+    end
+end

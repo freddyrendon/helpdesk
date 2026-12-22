@@ -42,7 +42,8 @@ module Helpdesk
     config.api_only = true
 
     # The SPA authenticates with cookie sessions, which API-only mode leaves out.
-    config.session_store :cookie_store, key: "_helpdesk_session", same_site: :lax
+    config.session_store :cookie_store, key: "_helpdesk_session",
+                         httponly: true, same_site: :lax, secure: Rails.env.production?
     config.middleware.use ActionDispatch::Cookies
     config.middleware.use config.session_store, config.session_options
   end

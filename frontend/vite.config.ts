@@ -4,7 +4,8 @@ import react from '@vitejs/plugin-react'
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 
-const rails = 'http://localhost:3000'
+// Keep the browser's Host header: Rails' CSRF check compares it with Origin.
+const rails = { target: 'http://localhost:3000', changeOrigin: false }
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -16,7 +17,7 @@ export default defineConfig({
     proxy: {
       '/api': rails,
       '/rails': rails,
-      '/cable': { target: rails, ws: true },
+      '/cable': { ...rails, ws: true },
     },
   },
   build: {
