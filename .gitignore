@@ -33,3 +33,6 @@
 
 # Agent workspace.
 .superpowers/
+
+# SPA build output (pnpm -C frontend build). Static extras live in frontend/public/.
+/public/*

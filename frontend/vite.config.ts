@@ -1,0 +1,37 @@
+/// <reference types="vitest/config" />
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { fileURLToPath, URL } from 'node:url'
+import { defineConfig } from 'vite'
+
+const rails = 'http://localhost:3000'
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+  },
+  server: {
+    proxy: {
+      '/api': rails,
+      '/rails': rails,
+      '/cable': { target: rails, ws: true },
+    },
+  },
+  build: {
+    // Rails serves the built SPA; public/ holds nothing but this output
+    // (static extras such as robots.txt live in frontend/public/).
+    outDir: '../public',
+    emptyOutDir: true,
+  },
+  test: {
+    environment: 'jsdom',
+    environmentOptions: { jsdom: { url: 'http://localhost:3000' } },
+    setupFiles: ['./src/test/setup.ts'],
+    restoreMocks: true,
+    unstubGlobals: true,
+    // Node's own `localStorage` global would otherwise shadow jsdom's.
+    execArgv: ['--no-experimental-webstorage'],
+  },
+})
