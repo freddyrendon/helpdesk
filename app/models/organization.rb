@@ -1,5 +1,10 @@
 class Organization < ApplicationRecord
   # The database cascades these too, so bulk deletes (sandbox purge) stay consistent.
+  # Tickets go before users: they reference their requesters.
+  has_many :tickets, dependent: :delete_all
+  has_many :teams, dependent: :delete_all
+  has_many :categories, -> { order(:position, :id) }, dependent: :delete_all, inverse_of: :organization
+  has_many :tags, dependent: :delete_all
   has_many :users, dependent: :delete_all
 
   before_validation :assign_slug, on: :create
@@ -23,9 +28,25 @@ class Organization < ApplicationRecord
     end
   end
 
-  # Extension point, called once when an organization registers. Default ticket
-  # categories and SLA policies are added here by the features that own them.
+  # Extension point, called once when an organization registers; safe to call again.
+  # SLA policy defaults are added here by the SLA feature.
   def install_defaults!
+    Category::DEFAULTS.each_with_index do |attributes, position|
+      categories.find_or_create_by!(name: attributes[:name]) do |category|
+        category.color = attributes[:color]
+        category.position = position
+      end
+    end
+  end
+
+  # Takes the next ticket number. The UPDATE holds the row lock until the
+  # caller's transaction ends, so concurrent tickets get distinct numbers.
+  def next_ticket_number!
+    sql = "UPDATE organizations SET ticket_sequence = ticket_sequence + 1 WHERE id = $1 RETURNING ticket_sequence"
+    self.class.connection.select_value(sql, "Organization Ticket Number", [ id ]).tap do |number|
+      self.ticket_sequence = number
+      clear_attribute_change(:ticket_sequence)
+    end
   end
 
   private

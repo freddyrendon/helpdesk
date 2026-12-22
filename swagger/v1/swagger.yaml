@@ -1,0 +1,475 @@
+---
+openapi: 3.0.1
+info:
+  title: Help desk API
+  version: v1
+  description: Cookie-session JSON API. Sign in with POST /api/v1/session; send the
+    CSRF-TOKEN cookie back in the X-CSRF-Token header on writes.
+servers:
+- url: "/"
+components:
+  securitySchemes:
+    session_cookie:
+      type: apiKey
+      in: cookie
+      name: session_id
+  schemas:
+    error:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+      - error
+    errors:
+      type: object
+      properties:
+        errors:
+          type: array
+          items:
+            type: string
+      required:
+      - errors
+    person:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        avatar_color:
+          type: string
+          nullable: true
+      required:
+      - id
+      - name
+      - avatar_color
+    ticket:
+      type: object
+      description: Customers receive tickets without team, tags and sla.
+      properties:
+        number:
+          type: integer
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+          - new
+          - open
+          - pending
+          - on_hold
+          - solved
+          - closed
+        priority:
+          type: string
+          enum:
+          - low
+          - normal
+          - high
+          - urgent
+        channel:
+          type: string
+          enum:
+          - web
+          - email
+          - phone
+          - chat
+        category:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            color:
+              type: string
+        requester:
+          "$ref": "#/components/schemas/person"
+        assignee:
+          allOf:
+          - "$ref": "#/components/schemas/person"
+          nullable: true
+        team:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+        tags:
+          type: array
+          items:
+            type: string
+        sla:
+          type: object
+          properties:
+            first_response_due_at:
+              type: string
+              format: date-time
+              nullable: true
+            resolution_due_at:
+              type: string
+              format: date-time
+              nullable: true
+            state:
+              type: string
+              enum:
+              - ok
+              - due_soon
+              - breached
+              - met
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        csat_score:
+          type: integer
+          nullable: true
+        message_count:
+          type: integer
+      required:
+      - number
+      - subject
+      - status
+      - priority
+      - channel
+      - requester
+      - created_at
+      - updated_at
+      - message_count
+    ticket_detail:
+      allOf:
+      - "$ref": "#/components/schemas/ticket"
+      - type: object
+        properties:
+          description:
+            type: string
+          csat_comment:
+            type: string
+            nullable: true
+        required:
+        - description
+security:
+- session_cookie: []
+paths:
+  "/api/v1/tickets":
+    get:
+      summary: List tickets
+      tags:
+      - Tickets
+      description: Staff see the organization's tickets; customers only their own.
+        Paginated.
+      parameters:
+      - name: status[]
+        in: query
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - new
+            - open
+            - pending
+            - on_hold
+            - solved
+            - closed
+      - name: priority[]
+        in: query
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: string
+            enum:
+            - low
+            - normal
+            - high
+            - urgent
+      - name: assignee_id
+        in: query
+        required: false
+        schema:
+          type: string
+        description: A user id, "me" or "none"
+      - name: team_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: category_id
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: requester_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: tag
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Full-text search over subject, description, messages and requester
+      - name: sla
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - breached
+          - due_soon
+          - ok
+      - name: created_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: created_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - updated_desc
+          - created_desc
+          - priority_desc
+          - due_asc
+          default: updated_desc
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 1
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 25
+          maximum: 100
+      responses:
+        '200':
+          description: tickets
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/ticket"
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pages:
+                        type: integer
+                      count:
+                        type: integer
+                    required:
+                    - page
+                    - pages
+                    - count
+                required:
+                - tickets
+                - meta
+    post:
+      summary: Create a ticket
+      tags:
+      - Tickets
+      description: Customers open tickets for themselves (priority low/normal/high).
+        Staff must give requester_id.
+      parameters: []
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket:
+                    "$ref": "#/components/schemas/ticket_detail"
+        '422':
+          description: invalid
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/errors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject:
+                  type: string
+                description:
+                  type: string
+                priority:
+                  type: string
+                  enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+                category_id:
+                  type: integer
+                requester_id:
+                  type: integer
+                  description: Staff only
+                channel:
+                  type: string
+                  enum:
+                  - web
+                  - email
+                  - phone
+                  - chat
+                  description: Staff only
+                status:
+                  type: string
+                  enum:
+                  - new
+                  - open
+                  - pending
+                  - on_hold
+                  - solved
+                  - closed
+                  description: Staff only
+                assignee_id:
+                  type: integer
+                  description: Staff only
+                team_id:
+                  type: integer
+                  description: Staff only
+                tags:
+                  type: array
+                  items:
+                    type: string
+                  description: Staff only
+              required:
+              - subject
+  "/api/v1/tickets/{number}":
+    parameters:
+    - name: number
+      in: path
+      schema:
+        type: integer
+      required: true
+    get:
+      summary: Show a ticket
+      tags:
+      - Tickets
+      responses:
+        '200':
+          description: ticket
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket:
+                    "$ref": "#/components/schemas/ticket_detail"
+        '404':
+          description: not in your organization (or not yours, for customers)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+    patch:
+      summary: Update a ticket
+      tags:
+      - Tickets
+      description: Staff only. Agents may change tickets that are theirs or unassigned,
+        and assign only to themselves; leads and admins anything. Every changed field
+        writes a ticket event.
+      parameters: []
+      responses:
+        '200':
+          description: updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket:
+                    "$ref": "#/components/schemas/ticket_detail"
+        '403':
+          description: not allowed to change this ticket
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject:
+                  type: string
+                status:
+                  type: string
+                  enum:
+                  - new
+                  - open
+                  - pending
+                  - on_hold
+                  - solved
+                  - closed
+                priority:
+                  type: string
+                  enum:
+                  - low
+                  - normal
+                  - high
+                  - urgent
+                assignee_id:
+                  type: integer
+                  nullable: true
+                team_id:
+                  type: integer
+                  nullable: true
+                category_id:
+                  type: integer
+                  nullable: true
+                add_tags:
+                  type: array
+                  items:
+                    type: string
+                remove_tags:
+                  type: array
+                  items:
+                    type: string

@@ -5,6 +5,10 @@ Rails.application.routes.draw do
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check
 
+  # OpenAPI document and Swagger UI.
+  mount Rswag::Api::Engine => "/api-docs"
+  mount Rswag::Ui::Engine => "/api-docs"
+
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resource :session, only: %i[create destroy]
@@ -15,6 +19,14 @@ Rails.application.routes.draw do
       resources :users, only: %i[index show create update] do
         patch :deactivate, on: :member
       end
+
+      post "tickets/bulk", to: "ticket_bulk#create", as: :tickets_bulk
+      resources :tickets, param: :number, only: %i[index show create update],
+                          constraints: { number: /\d+/ } do
+        get :events, on: :member
+        resources :messages, controller: "ticket_messages", only: %i[index create]
+      end
+      resources :teams, :categories, :tags, only: %i[index create update destroy]
     end
   end
 end

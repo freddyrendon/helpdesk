@@ -7,6 +7,8 @@ class User < ApplicationRecord
 
   has_secure_password
   has_many :sessions, dependent: :delete_all
+  has_many :team_memberships, dependent: :delete_all
+  has_many :teams, through: :team_memberships
 
   enum :role, ROLES.index_by(&:itself), default: "customer", validate: true
 

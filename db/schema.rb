@@ -10,10 +10,21 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000007) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "categories", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.string "color", default: "#64748b", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, lower((name)::text)", name: "index_categories_on_organization_id_and_lower_name", unique: true
+    t.index ["organization_id"], name: "index_categories_on_organization_id"
+  end
 
   create_table "organizations", force: :cascade do |t|
     t.string "name", null: false
@@ -39,6 +50,104 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000003) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "taggings", force: :cascade do |t|
+    t.bigint "tag_id", null: false
+    t.bigint "ticket_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["tag_id"], name: "index_taggings_on_tag_id"
+    t.index ["ticket_id", "tag_id"], name: "index_taggings_on_ticket_id_and_tag_id", unique: true
+  end
+
+  create_table "tags", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "name"], name: "index_tags_on_organization_id_and_name", unique: true
+    t.index ["organization_id"], name: "index_tags_on_organization_id"
+  end
+
+  create_table "team_memberships", force: :cascade do |t|
+    t.bigint "team_id", null: false
+    t.bigint "user_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["team_id", "user_id"], name: "index_team_memberships_on_team_id_and_user_id", unique: true
+    t.index ["team_id"], name: "index_team_memberships_on_team_id"
+    t.index ["user_id"], name: "index_team_memberships_on_user_id"
+  end
+
+  create_table "teams", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.string "description"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "organization_id, lower((name)::text)", name: "index_teams_on_organization_id_and_lower_name", unique: true
+    t.index ["organization_id"], name: "index_teams_on_organization_id"
+  end
+
+  create_table "ticket_events", force: :cascade do |t|
+    t.bigint "ticket_id", null: false
+    t.bigint "actor_id"
+    t.string "action", null: false
+    t.jsonb "data", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["action"], name: "index_ticket_events_on_action"
+    t.index ["actor_id"], name: "index_ticket_events_on_actor_id"
+    t.index ["ticket_id", "created_at"], name: "index_ticket_events_on_ticket_id_and_created_at"
+  end
+
+  create_table "ticket_messages", force: :cascade do |t|
+    t.bigint "ticket_id", null: false
+    t.bigint "author_id", null: false
+    t.text "body", null: false
+    t.boolean "internal", default: false, null: false
+    t.boolean "ai_generated", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["author_id"], name: "index_ticket_messages_on_author_id"
+    t.index ["ticket_id", "created_at"], name: "index_ticket_messages_on_ticket_id_and_created_at"
+  end
+
+  create_table "tickets", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.integer "number", null: false
+    t.string "subject", null: false
+    t.text "description", default: "", null: false
+    t.string "status", default: "new", null: false
+    t.string "priority", default: "normal", null: false
+    t.string "channel", default: "web", null: false
+    t.bigint "requester_id", null: false
+    t.bigint "assignee_id"
+    t.bigint "team_id"
+    t.bigint "category_id"
+    t.bigint "sla_policy_id"
+    t.datetime "first_response_due_at"
+    t.datetime "resolution_due_at"
+    t.datetime "first_responded_at"
+    t.datetime "solved_at"
+    t.datetime "closed_at"
+    t.integer "csat_score"
+    t.text "csat_comment"
+    t.integer "messages_count", default: 0, null: false
+    t.integer "public_messages_count", default: 0, null: false
+    t.datetime "last_activity_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["assignee_id"], name: "index_tickets_on_assignee_id"
+    t.index ["category_id"], name: "index_tickets_on_category_id"
+    t.index ["organization_id", "number"], name: "index_tickets_on_organization_id_and_number", unique: true
+    t.index ["organization_id", "status"], name: "index_tickets_on_organization_id_and_status"
+    t.index ["organization_id", "updated_at"], name: "index_tickets_on_organization_id_and_updated_at"
+    t.index ["requester_id"], name: "index_tickets_on_requester_id"
+    t.index ["sla_policy_id"], name: "index_tickets_on_sla_policy_id"
+    t.index ["team_id"], name: "index_tickets_on_team_id"
+    t.check_constraint "csat_score >= 1 AND csat_score <= 5", name: "tickets_csat_score_range"
+  end
+
   create_table "users", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
@@ -54,6 +163,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000003) do
     t.index ["organization_id"], name: "index_users_on_organization_id"
   end
 
+  add_foreign_key "categories", "organizations", on_delete: :cascade
   add_foreign_key "sessions", "users", on_delete: :cascade
+  add_foreign_key "taggings", "tags", on_delete: :cascade
+  add_foreign_key "taggings", "tickets", on_delete: :cascade
+  add_foreign_key "tags", "organizations", on_delete: :cascade
+  add_foreign_key "team_memberships", "teams", on_delete: :cascade
+  add_foreign_key "team_memberships", "users", on_delete: :cascade
+  add_foreign_key "teams", "organizations", on_delete: :cascade
+  add_foreign_key "ticket_events", "tickets", on_delete: :cascade
+  add_foreign_key "ticket_events", "users", column: "actor_id", on_delete: :nullify
+  add_foreign_key "ticket_messages", "tickets", on_delete: :cascade
+  add_foreign_key "ticket_messages", "users", column: "author_id"
+  add_foreign_key "tickets", "categories", on_delete: :nullify
+  add_foreign_key "tickets", "organizations", on_delete: :cascade
+  add_foreign_key "tickets", "teams", on_delete: :nullify
+  add_foreign_key "tickets", "users", column: "assignee_id", on_delete: :nullify
+  add_foreign_key "tickets", "users", column: "requester_id"
   add_foreign_key "users", "organizations", on_delete: :cascade
 end
