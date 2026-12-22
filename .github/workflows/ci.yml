@@ -52,9 +52,7 @@ jobs:
         run: bundle exec rubocop -f github
 
       - name: Security scan
-        # EOLRails is excluded while the app targets Rails 8.0, which the check reports
-        # as past end of support. Remove the exclusion after upgrading Rails.
-        run: bundle exec brakeman --no-pager --except EOLRails
+        run: bundle exec brakeman --no-pager
 
   # No-op until frontend/ exists. hashFiles() is only allowed in step conditions,
   # so each step is guarded rather than the job.
