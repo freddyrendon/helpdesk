@@ -1,6 +1,5 @@
 class Ticket < ApplicationRecord
   include TenantScoped
-  include PgSearch::Model
 
   STATUSES = %w[new open pending on_hold solved closed].freeze
   PRIORITIES = %w[low normal high urgent].freeze
@@ -25,19 +24,57 @@ class Ticket < ApplicationRecord
   enum :priority, PRIORITIES.index_by(&:itself), default: "normal", validate: true, prefix: true
   enum :channel, CHANNELS.index_by(&:itself), default: "web", validate: true, prefix: true
 
-  SEARCH_OPTIONS = { tsearch: { prefix: true, dictionary: "english" } }.freeze
-  # The subselects pg_search builds aggregate messages per ticket, so a ticket
-  # with many matching messages still appears once.
-  pg_search_scope :search, against: %i[subject description],
-                           associated_against: { messages: :body, requester: %i[name email] },
-                           using: SEARCH_OPTIONS
+  # Stored search documents (see the migration): search_vector for staff,
+  # public_search_vector (no internal notes) for customers. Kept current by
+  # the callbacks below and on TicketMessage and User.
+  self.ignored_columns += %w[search_vector public_search_vector]
+  SEARCH_VECTOR_SQL = <<~SQL.squish.freeze
+    UPDATE tickets SET
+      search_vector = setweight(to_tsvector('english', subject), 'A')
+        || setweight(to_tsvector('english', description), 'B')
+        || setweight(to_tsvector('english', users.name || ' ' || users.email), 'B')
+        || setweight(to_tsvector('english', COALESCE((SELECT string_agg(body, ' ') FROM ticket_messages
+                                                      WHERE ticket_id = tickets.id), '')), 'C'),
+      public_search_vector = setweight(to_tsvector('english', subject), 'A')
+        || setweight(to_tsvector('english', description), 'B')
+        || setweight(to_tsvector('english', COALESCE((SELECT string_agg(body, ' ') FROM ticket_messages
+                                                      WHERE ticket_id = tickets.id AND NOT internal), '')), 'C')
+    FROM users WHERE users.id = tickets.requester_id AND tickets.id IN (:ids)
+  SQL
+
+  # Every word must match, each as a prefix ("print" finds "printer").
+  scope :search, ->(query) {
+    full_text(query) do |tsquery|
+      where("tickets.search_vector @@ to_tsquery('english', ?)", tsquery)
+        .order(Arel.sql(sanitize_sql_array([ "ts_rank(tickets.search_vector, to_tsquery('english', ?)) DESC", tsquery ])))
+    end
+  }
   # Customers must not find their tickets through words that only appear in internal notes.
-  pg_search_scope :customer_search, against: %i[subject description],
-                                    associated_against: { public_messages: :body },
-                                    using: SEARCH_OPTIONS
+  scope :customer_search, ->(query) {
+    full_text(query) do |tsquery|
+      where("tickets.public_search_vector @@ to_tsquery('english', ?)", tsquery)
+        .order(Arel.sql(sanitize_sql_array([ "ts_rank(tickets.public_search_vector, to_tsquery('english', ?)) DESC",
+                                             tsquery ])))
+    end
+  }
+
+  # Yields a to_tsquery string built only from the query's words, or matches nothing.
+  def self.full_text(query)
+    terms = query.to_s.scan(/[[:alnum:]]+/).first(10)
+    return none if terms.empty?
+
+    yield(terms.map { |term| "#{term}:*" }.join(" & ")).order(id: :desc)
+  end
+
+  def self.refresh_search_vectors(ids)
+    ids = Array(ids)
+    connection.exec_update(sanitize_sql([ SEARCH_VECTOR_SQL, { ids: ids } ]), "Ticket Search Vectors") if ids.any?
+  end
 
   before_validation :assign_number, on: :create
   before_save :stamp_status_times, if: :will_save_change_to_status?
+  after_save :refresh_search_vector, if: -> { saved_change_to_subject? || saved_change_to_description? ||
+                                             saved_change_to_requester_id? }
 
   validates :subject, presence: true, length: { maximum: 200 }
   validates :csat_score, inclusion: { in: 1..5 }, allow_nil: true
@@ -82,6 +119,10 @@ class Ticket < ApplicationRecord
   end
 
   private
+    def refresh_search_vector
+      self.class.refresh_search_vectors(id)
+    end
+
     def assign_number
       self.number ||= organization&.next_ticket_number!
     end

@@ -16,6 +16,9 @@ class User < ApplicationRecord
 
   before_create { self.avatar_color ||= AVATAR_COLORS.sample }
   after_update :end_sessions, if: -> { saved_change_to_active? && !active? }
+  # Requester name and email are part of their tickets' search documents.
+  after_update -> { Ticket.refresh_search_vectors(Ticket.where(requester_id: id).ids) },
+               if: -> { saved_change_to_name? || saved_change_to_email? }
 
   validates :name, presence: true
   validates :email, presence: true, uniqueness: true,

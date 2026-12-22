@@ -11,6 +11,8 @@ class TicketMessage < ApplicationRecord
 
   after_create :count_message
   after_destroy :uncount_message
+  after_save { Ticket.refresh_search_vectors(ticket_id) if saved_change_to_body? || saved_change_to_internal? }
+  after_destroy { Ticket.refresh_search_vectors(ticket_id) }
 
   private
     def author_belongs_to_the_tickets_organization

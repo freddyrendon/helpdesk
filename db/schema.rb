@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000007) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000008) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -137,12 +137,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000007) do
     t.datetime "last_activity_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.tsvector "search_vector", default: "", null: false
+    t.tsvector "public_search_vector", default: "", null: false
     t.index ["assignee_id"], name: "index_tickets_on_assignee_id"
     t.index ["category_id"], name: "index_tickets_on_category_id"
     t.index ["organization_id", "number"], name: "index_tickets_on_organization_id_and_number", unique: true
     t.index ["organization_id", "status"], name: "index_tickets_on_organization_id_and_status"
     t.index ["organization_id", "updated_at"], name: "index_tickets_on_organization_id_and_updated_at"
+    t.index ["public_search_vector"], name: "index_tickets_on_public_search_vector", using: :gin
     t.index ["requester_id"], name: "index_tickets_on_requester_id"
+    t.index ["search_vector"], name: "index_tickets_on_search_vector", using: :gin
     t.index ["sla_policy_id"], name: "index_tickets_on_sla_policy_id"
     t.index ["team_id"], name: "index_tickets_on_team_id"
     t.check_constraint "csat_score >= 1 AND csat_score <= 5", name: "tickets_csat_score_range"

@@ -146,6 +146,42 @@ RSpec.describe Ticket do
       expect(Ticket.search("printwell").to_a).to eq([ by_requester ])
     end
 
+    it "reads only the stored vectors of the organization's tickets" do
+      ticket = create(:ticket, organization: organization, subject: "Login")
+      create(:ticket_message, ticket: ticket, body: "printer jam")
+      foreign = create(:ticket, subject: "Other")
+      create(:ticket_message, ticket: foreign, body: "printer jam")
+
+      relation = organization.tickets.search("printer")
+
+      expect(relation.to_a).to eq([ ticket ])
+      expect(relation.to_sql).not_to include("ticket_messages")
+      expect(relation.to_sql).to include("tickets\".\"organization_id\" = #{organization.id}")
+    end
+
+    it "matches word prefixes, needs every word, and ignores punctuation" do
+      ticket = create(:ticket, organization: organization, subject: "Printer offline in Building 4")
+
+      expect(Ticket.search("print build")).to eq([ ticket ])
+      expect(Ticket.search("printer nowhere")).to be_empty
+      expect(Ticket.search("printer's !!")).to eq([ ticket ])
+      expect(Ticket.search("  ")).to be_empty
+    end
+
+    it "keeps the search document current when the subject, requester or messages change" do
+      ticket = create(:ticket, organization: organization, subject: "Hello")
+      message = create(:ticket_message, ticket: ticket, body: "toaster")
+
+      ticket.update!(subject: "Keyboard")
+      ticket.requester.update!(name: "Zelda Quill")
+      expect(Ticket.search("keyboard")).to eq([ ticket ])
+      expect(Ticket.search("hello")).to be_empty
+      expect(Ticket.search("zelda")).to eq([ ticket ])
+
+      message.destroy!
+      expect(Ticket.search("toaster")).to be_empty
+    end
+
     it "lets customers search only what they can see" do
       ticket = create(:ticket, organization: organization)
       create(:ticket_message, :internal, ticket: ticket, author: create(:user, :agent, organization: organization),
