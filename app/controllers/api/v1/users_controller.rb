@@ -12,14 +12,14 @@ module Api
       end
 
       def create
-        @user = Current.organization.users.new(params.permit(:name, :email, :password, :role, :title))
+        @user = Current.organization.users.new(permitted(:name, :email, :password, :role, :title))
         authorize @user
         @user.save!
         render :show, status: :created
       end
 
       def update
-        @user.update!(params.permit(:name, :email, :role, :title, :active))
+        @user.update!(permitted(:name, :email, :role, :title, :active))
         render :show
       end
 

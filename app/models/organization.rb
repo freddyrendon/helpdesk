@@ -4,9 +4,24 @@ class Organization < ApplicationRecord
 
   before_validation :assign_slug, on: :create
 
+  SLUG_ATTEMPTS = 3
+
   validates :name, presence: true
-  validates :slug, presence: true, uniqueness: true
+  # Uniqueness is left to the database index; see create_with_unique_slug!.
+  validates :slug, presence: true
   validate :time_zone_must_exist
+
+  # assign_slug picks a free slug, but a concurrent sign-up can take it before the
+  # insert. Each retry picks again; the savepoint keeps an outer transaction usable.
+  def self.create_with_unique_slug!(attributes)
+    attempts = 0
+    begin
+      transaction(requires_new: true) { create!(attributes) }
+    rescue ActiveRecord::RecordNotUnique
+      retry if (attempts += 1) < SLUG_ATTEMPTS
+      raise
+    end
+  end
 
   # Extension point, called once when an organization registers. Default ticket
   # categories and SLA policies are added here by the features that own them.

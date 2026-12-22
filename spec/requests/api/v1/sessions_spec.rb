@@ -71,6 +71,69 @@ RSpec.describe "Sessions", type: :request do
     expect(json).to eq("error" => "rate_limited")
   end
 
+  describe "replacing a session" do
+    it "stops the old cookie authenticating after a fresh sign-in" do
+      sign_in
+      old_cookie = cookies["session_id"]
+
+      sign_in
+
+      expect(user.sessions.count).to eq(1)
+      cookies["session_id"] = old_cookie
+      get "/api/v1/me"
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "does the same when the visitor registers a new account" do
+      sign_in
+
+      post "/api/v1/registrations", params: { organization_name: "Next", name: "N", email: "n@example.com",
+                                              password: "password123" }, as: :json
+
+      expect(user.sessions.count).to eq(0)
+    end
+
+    it "keeps the current session when the new sign-in fails" do
+      sign_in
+      sign_in(password: "wrong-password")
+
+      expect(user.sessions.count).to eq(1)
+    end
+  end
+
+  describe "a deactivated user" do
+    before { sign_in }
+
+    it "is refused on the next request with the old cookie" do
+      user.update!(active: false)
+
+      get "/api/v1/me"
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "is refused even if the session row survived" do
+      user.update_column(:active, false)
+
+      get "/api/v1/me"
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(json).to eq("error" => "session_expired")
+    end
+  end
+
+  describe "template organizations" do
+    it "cannot be signed in to, and do not reveal that the password was right" do
+      user.organization.update!(template: true)
+
+      sign_in
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(json).to eq("error" => "invalid_credentials")
+      expect(Session.count).to eq(0)
+    end
+  end
+
   describe "DELETE /api/v1/session" do
     it "destroys the session and signs the visitor out" do
       sign_in

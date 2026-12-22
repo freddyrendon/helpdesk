@@ -10,7 +10,11 @@ module Api
 
       def create
         user = User.authenticate_by(email: params[:email].to_s, password: params[:password].to_s)
-        return render_error("invalid_credentials", :unauthorized) unless user&.active?
+        # The demo template organization is only ever cloned, never signed in to.
+        unless user&.active? && !user.organization.template?
+          return render_error("invalid_credentials", :unauthorized)
+        end
+
 
         start_new_session_for user
         render "api/v1/me/show"

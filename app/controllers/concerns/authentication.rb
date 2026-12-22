@@ -40,6 +40,8 @@ module Authentication
     end
 
     def start_new_session_for(user)
+      # One session per browser: whatever this visitor's cookie still opens is closed.
+      find_session_by_cookie&.destroy
       reset_session
       Current.session = user.sessions.create!(user_agent: request.user_agent, ip_address: request.remote_ip)
       Current.user = user

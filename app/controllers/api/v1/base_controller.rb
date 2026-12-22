@@ -8,6 +8,9 @@ module Api
 
       CSRF_COOKIE = "CSRF-TOKEN"
 
+      # The SPA sends flat JSON; wrapping would add a duplicate, unpermitted root key.
+      wrap_parameters false
+
       # ActionController::API does not receive the app's forgery settings, so set them here.
       self.allow_forgery_protection = Rails.configuration.action_controller.allow_forgery_protection != false
       self.forgery_protection_origin_check = true
@@ -28,6 +31,12 @@ module Api
       rescue_from ActiveRecord::RecordInvalid do |exception|
         render json: { errors: exception.record.errors.full_messages }, status: :unprocessable_content
       end
+      # A concurrent write won a race that the model validations could not see.
+      rescue_from ActiveRecord::RecordNotUnique do |exception|
+        field = exception.message[/index_\w+_on_(email|slug)/, 1]
+        render json: { errors: [ "#{field&.capitalize || 'Record'} has already been taken" ] },
+               status: :unprocessable_content
+      end
       rescue_from ActionController::InvalidAuthenticityToken do
         render_error "invalid_csrf_token", :unprocessable_content
       end
@@ -35,6 +44,11 @@ module Api
       private
         def pundit_user
           Current.user
+        end
+
+        # Takes only these keys, so route and extra params are not logged as unpermitted.
+        def permitted(*keys)
+          params.slice(*keys).permit(*keys)
         end
 
         def render_error(error, status)

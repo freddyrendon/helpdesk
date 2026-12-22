@@ -47,6 +47,43 @@ RSpec.describe "Registrations", type: :request do
       expect(json["errors"]).to include("Organization name can't be blank")
     end
 
+    # Simulates losing a race: the pre-insert checks see nothing, the unique index does.
+    it "retries the slug when another registration takes it first" do
+      create(:organization, name: "Acme Corp")
+      lookups = 0
+      allow(Organization).to receive(:exists?).and_wrap_original do |original, *args, **kwargs|
+        (lookups += 1) == 1 ? false : original.call(*args, **kwargs)
+      end
+
+      post "/api/v1/registrations", params: params, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(json.dig("organization", "slug")).to eq("acme-corp-2")
+    end
+
+    it "gives up after three slug collisions with a 422" do
+      create(:organization, name: "Acme Corp")
+      lookups = 0
+      allow(Organization).to receive(:exists?) { lookups += 1; false }
+
+      post "/api/v1/registrations", params: params, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json).to eq("errors" => [ "Slug has already been taken" ])
+      expect(lookups).to eq(3)
+    end
+
+    it "returns 422 when the email is taken between validation and insert" do
+      create(:user, email: "alex@acme.test")
+      allow_any_instance_of(ActiveRecord::Validations::UniquenessValidator).to receive(:validate_each)
+
+      expect { post "/api/v1/registrations", params: params, as: :json }
+        .not_to change { [ Organization.count, User.count ] }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json).to eq("errors" => [ "Email has already been taken" ])
+    end
+
     it "requires the CSRF token" do
       with_forgery_protection { post "/api/v1/registrations", params: params, as: :json }
 

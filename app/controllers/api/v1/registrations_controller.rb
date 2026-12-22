@@ -11,7 +11,7 @@ module Api
       # A new workspace and its first admin.
       def create
         user = Organization.transaction do
-          organization = Organization.create!(name: params[:organization_name], last_active_at: Time.current)
+          organization = Organization.create_with_unique_slug!(name: params[:organization_name], last_active_at: Time.current)
           organization.install_defaults!
           organization.users.create!(user_params.merge(role: "admin"))
         end
@@ -28,7 +28,7 @@ module Api
 
       private
         def user_params
-          params.permit(:name, :email, :password)
+          permitted(:name, :email, :password)
         end
 
         def sign_up(user)
