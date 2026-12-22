@@ -13,6 +13,8 @@ module Api
         authorize TicketMessage.new(ticket: @ticket, internal: internal), :create?
 
         status = params[:status].presence if Current.user.staff?
+        # Setting the status is a ticket change, so it needs the same right as PATCH.
+        authorize @ticket, :update? if status
         updater = TicketUpdater.new(@ticket, actor: Current.user)
         @message = updater.add_message(body: params[:body].to_s, internal: internal, status: status,
                                        attachments: Array(params[:attachments]))

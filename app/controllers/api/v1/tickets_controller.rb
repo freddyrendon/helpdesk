@@ -33,9 +33,7 @@ module Api
         authorize @ticket, :update?
         changes = permitted(*UPDATE_FIELDS).to_h
         check_references!(changes)
-        if changes.key?("assignee_id") && !policy(@ticket).assign_to?(changes["assignee_id"].presence)
-          raise Pundit::NotAuthorizedError
-        end
+        authorize_assignment!(@ticket, changes)
 
         TicketUpdater.new(@ticket, actor: Current.user).call(changes.merge(tag_changes))
         render :show
@@ -56,8 +54,9 @@ module Api
           attributes = permitted(*STAFF_CREATE_FIELDS).to_h
           check_references!(attributes)
           if attributes["requester_id"].present?
-            attributes["requester_id"] = Current.organization.users.find(attributes["requester_id"]).id
+            attributes["requester_id"] = Current.organization.users.customer.find(attributes["requester_id"]).id
           end
+          authorize_assignment!(Current.organization.tickets.new, attributes)
           attributes.merge(tags: Array(params[:tags]).map(&:to_s))
         end
 
@@ -81,6 +80,14 @@ module Api
             "category_id" => Current.organization.categories }.each do |key, scope|
             scope.find(attributes[key]) if attributes[key].present?
           end
+        end
+
+        # Agents may assign only to themselves (or nobody), on create as on update.
+        def authorize_assignment!(ticket, attributes)
+          return unless attributes.key?("assignee_id")
+          return if policy(ticket).assign_to?(attributes["assignee_id"].presence)
+
+          raise Pundit::NotAuthorizedError
         end
 
         def invalid_ticket(attribute, message)

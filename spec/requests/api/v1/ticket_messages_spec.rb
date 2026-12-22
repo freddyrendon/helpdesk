@@ -84,6 +84,26 @@ RSpec.describe "Ticket messages", type: :request do
       expect(ticket.events.order(:id).pluck(:action)).to eq(%w[commented status_changed])
     end
 
+    it "does not let an agent set the status of a teammate's ticket through a reply" do
+      ticket.update!(assignee: create(:user, :agent, organization: organization))
+      sign_in_as(agent)
+
+      post "/api/v1/tickets/#{ticket.number}/messages", params: { body: "Closing", status: "closed" }, as: :json
+
+      expect(response).to have_http_status(:forbidden)
+      expect(ticket.reload.status).to eq("open")
+      expect(ticket.messages.count).to eq(2)
+    end
+
+    it "still lets that agent reply without a status" do
+      ticket.update!(assignee: create(:user, :agent, organization: organization))
+      sign_in_as(agent)
+
+      post "/api/v1/tickets/#{ticket.number}/messages", params: { body: "Adding context", internal: true }, as: :json
+
+      expect(response).to have_http_status(:created)
+    end
+
     it "rejects an empty body" do
       sign_in_as(agent)
 

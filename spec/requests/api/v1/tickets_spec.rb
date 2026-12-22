@@ -56,6 +56,16 @@ RSpec.describe "Tickets", type: :request do
 
       get "/api/v1/tickets", params: { per_page: 1000 }
       expect(json["tickets"].size).to eq(3)
+    end
+
+    it "caps per_page at 100" do
+      create_list(:ticket, 101, organization: organization, requester: customer)
+      sign_in_as(agent)
+
+      get "/api/v1/tickets", params: { per_page: 500 }
+
+      expect(json["tickets"].size).to eq(100)
+      expect(json["meta"]).to eq("page" => 1, "pages" => 2, "count" => 101)
 
       get "/api/v1/tickets", params: { page: 9 }
       expect(response).to have_http_status(:ok)
@@ -104,6 +114,15 @@ RSpec.describe "Tickets", type: :request do
       get "/api/v1/tickets/#{theirs.number}"
 
       expect(response).to have_http_status(:not_found)
+    end
+
+    it "omits staff-only timestamps and SLA from a customer's view" do
+      ticket = create_ticket(first_responded_at: 1.hour.ago, first_response_due_at: 2.hours.ago)
+      sign_in_as(customer)
+
+      get "/api/v1/tickets/#{ticket.number}"
+
+      expect(json["ticket"].keys).not_to include("first_responded_at", "solved_at", "closed_at", "sla", "team", "tags")
     end
 
     it "includes the description" do
@@ -162,6 +181,37 @@ RSpec.describe "Tickets", type: :request do
       expect(json["errors"]).to eq([ "Requester must exist" ])
 
       post "/api/v1/tickets", params: { subject: "Foreign", requester_id: create(:user).id }, as: :json
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe "POST /tickets assignment rules" do
+    it "does not let an agent create a ticket assigned to a teammate" do
+      teammate = create(:user, :agent, organization: organization)
+      sign_in_as(agent)
+
+      post "/api/v1/tickets", params: { subject: "Dump", requester_id: customer.id, assignee_id: teammate.id }, as: :json
+
+      expect(response).to have_http_status(:forbidden)
+      expect(organization.tickets.count).to eq(0)
+
+      post "/api/v1/tickets", params: { subject: "Mine", requester_id: customer.id, assignee_id: agent.id }, as: :json
+      expect(response).to have_http_status(:created)
+    end
+
+    it "lets a lead create a ticket assigned to anyone" do
+      sign_in_as(create(:user, :lead, organization: organization))
+
+      post "/api/v1/tickets", params: { subject: "Yours", requester_id: customer.id, assignee_id: agent.id }, as: :json
+
+      expect(response).to have_http_status(:created)
+    end
+
+    it "returns 404 when the requester is a staff member of the organization" do
+      sign_in_as(agent)
+
+      post "/api/v1/tickets", params: { subject: "Self", requester_id: agent.id }, as: :json
+
       expect(response).to have_http_status(:not_found)
     end
   end
