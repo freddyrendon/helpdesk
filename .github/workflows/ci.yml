@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_USER: helpdesk
+          POSTGRES_PASSWORD: helpdesk
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U helpdesk"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      RAILS_ENV: test
+      # No database name, so each environment keeps the one in config/database.yml.
+      DATABASE_URL: postgres://helpdesk:helpdesk@localhost:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Read Ruby version from .mise.toml
+        id: mise
+        run: echo "ruby=$(sed -n 's/^ruby = "\(.*\)"/\1/p' .mise.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ steps.mise.outputs.ruby }}
+          bundler-cache: true
+
+      - name: Prepare database
+        run: bin/rails db:prepare
+
+      - name: Run tests
+        run: bundle exec rspec
+
+      - name: Lint
+        run: bundle exec rubocop -f github
+
+      - name: Security scan
+        # EOLRails is excluded while the app targets Rails 8.0, which the check reports
+        # as past end of support. Remove the exclusion after upgrading Rails.
+        run: bundle exec brakeman --no-pager --except EOLRails
+
+  # No-op until frontend/ exists. hashFiles() is only allowed in step conditions,
+  # so each step is guarded rather than the job.
+  frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up pnpm
+        if: hashFiles('frontend/package.json') != ''
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node
+        if: hashFiles('frontend/package.json') != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        if: hashFiles('frontend/package.json') != ''
+        run: pnpm -C frontend install --frozen-lockfile
+
+      - name: Lint
+        if: hashFiles('frontend/package.json') != ''
+        run: pnpm -C frontend lint
+
+      - name: Typecheck
+        if: hashFiles('frontend/package.json') != ''
+        run: pnpm -C frontend typecheck
+
+      - name: Test
+        if: hashFiles('frontend/package.json') != ''
+        run: pnpm -C frontend test
+
+      - name: Build
+        if: hashFiles('frontend/package.json') != ''
+        run: pnpm -C frontend build
