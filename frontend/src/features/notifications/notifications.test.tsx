@@ -55,9 +55,9 @@ const bell = (count = 0) =>
   screen.findByRole('button', { name: count ? `Notifications, ${count} unread` : 'Notifications' })
 
 function subscription() {
-  const call = vi.mocked(cable.subscribe).mock.calls.findLast(([channel]) => channel === 'UserChannel')
+  const call = vi.mocked(cable.join).mock.calls.findLast(([channel]) => channel === 'UserChannel')
   if (!call) throw new Error('not subscribed to UserChannel')
-  const [, , receive, reconnect] = call
+  const [, , receive, options] = call
   return {
     push(notification: Notification) {
       items = [notification, ...items]
@@ -65,14 +65,15 @@ function subscription() {
       const message: UserMessage = { type: 'notification.created', notification }
       act(() => (receive as (data: unknown) => void)(message))
     },
-    reconnect: () => act(() => reconnect?.()),
+    /** The server confirmed the subscription, the first time or after a drop. */
+    connect: () => act(() => options?.onConnected?.()),
   }
 }
 
 beforeEach(() => {
   posted = []
   fetches = 0
-  vi.mocked(cable.subscribe).mockClear()
+  vi.mocked(cable.join).mockClear()
 })
 afterEach(() => act(() => void toast.dismiss()))
 
@@ -128,14 +129,39 @@ describe('notification bell', () => {
     expect(within(await bell(12)).getByText('9+')).toBeInTheDocument()
   })
 
-  it('refetches when the socket reconnects', async () => {
+  it('refetches each time the subscription is confirmed', async () => {
     setup()
     await bell()
     await waitFor(() => expect(fetches).toBe(1))
     items = [notificationFor(1)]
     unread = 1
 
-    subscription().reconnect()
+    subscription().connect()
+
+    expect(await bell(1)).toBeInTheDocument()
+  })
+
+  it('asks again if the subscription is confirmed while the first load is in flight', async () => {
+    const first = gate()
+    setup()
+    let calls = 0
+    server.use(
+      http.get('*/api/v1/notifications', async () => {
+        calls += 1
+        if (calls > 1) {
+          return HttpResponse.json({ notifications: [notificationFor(3)], meta: { unread_count: 1 } })
+        }
+        // Answered before the notification existed, delivered after.
+        await first.opened
+        return HttpResponse.json({ notifications: [], meta: { unread_count: 0 } })
+      }),
+    )
+    await bell()
+    await waitFor(() => expect(calls).toBe(1))
+
+    subscription().connect()
+    await waitFor(() => expect(calls).toBe(2))
+    first.open()
 
     expect(await bell(1)).toBeInTheDocument()
   })
@@ -150,6 +176,43 @@ describe('notification bell', () => {
     subscription().push(notificationFor(5, { kind: kind as Notification['kind'], data: { actor: { id: 2, name: 'Priya Shah' }, ...data } }))
 
     expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it('marks read and opens the ticket from the toast\'s "View" action', async () => {
+    const { router } = setup()
+    await bell()
+    const user = userEvent.setup()
+    subscription().push(notificationFor(5))
+    await bell(1)
+
+    await user.click(await screen.findByRole('button', { name: 'View' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/tickets/1005'))
+    await waitFor(() => expect(posted).toEqual([{ ids: [5] }]))
+    expect(await bell()).toBeInTheDocument()
+  })
+
+  it('restores an item when marking it read fails', async () => {
+    const reply = gate()
+    setup({ notifications: [notificationFor(1)] })
+    const user = userEvent.setup()
+    await user.click(await bell(1))
+    const item = await screen.findByRole('link', { name: /assigned you #1001/ })
+    // No refetch may help out: only the rollback can bring the count back.
+    server.use(
+      http.get('*/api/v1/notifications', () => HttpResponse.json({ error: 'down' }, { status: 500 })),
+      http.post('*/api/v1/notifications/read', async () => {
+        await reply.opened
+        return HttpResponse.json({ errors: ['Nope'] }, { status: 422 })
+      }),
+    )
+
+    await user.click(item)
+    expect(await bell()).toBeInTheDocument()
+    reply.open()
+
+    expect(await screen.findByText('Nope')).toBeInTheDocument()
+    expect(await bell(1)).toBeInTheDocument()
   })
 
   it('does not toast the backlog or other kinds', async () => {
@@ -206,8 +269,8 @@ describe('notification bell', () => {
 
     await waitFor(() => expect(posted).toEqual([{ all: true }]))
     expect(screen.queryByText('Unread')).not.toBeInTheDocument()
-    // The button disables itself; focus must not fall out of the popover.
-    expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    // The button disables itself; focus moves to the popover rather than falling out.
+    expect(screen.getByRole('dialog')).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(await bell()).toHaveFocus()
   })
@@ -215,14 +278,16 @@ describe('notification bell', () => {
   it('zeroes the badge at once and rolls back when "Mark all read" fails', async () => {
     const reply = gate()
     setup({ notifications: [notificationFor(1)], unreadCount: 3 })
+    const user = userEvent.setup()
+    await user.click(await bell(3))
+    // No refetch may help out: only the rollback can bring the count back.
     server.use(
+      http.get('*/api/v1/notifications', () => HttpResponse.json({ error: 'down' }, { status: 500 })),
       http.post('*/api/v1/notifications/read', async () => {
         await reply.opened
         return HttpResponse.json({ errors: ['Nope'] }, { status: 422 })
       }),
     )
-    const user = userEvent.setup()
-    await user.click(await bell(3))
 
     await user.click(await screen.findByRole('button', { name: 'Mark all read' }))
 
@@ -274,6 +339,26 @@ describe('notifications page', () => {
     expect(within(await page()).getAllByRole('listitem')).toHaveLength(5)
     expect(router.state.location.search).toBe('?page=2')
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+  })
+
+  it('moves focus to the heading when a pager button disables itself', async () => {
+    const forty5 = Array.from({ length: 45 }, (_, index) => notificationFor(index + 1))
+    setup({ notifications: forty5, path: PATH })
+    const user = userEvent.setup()
+    await screen.findByText('Page 1 of 3')
+    const heading = screen.getByRole('heading', { name: 'Notifications' })
+    const next = screen.getByRole('button', { name: 'Next page' })
+    const previous = screen.getByRole('button', { name: 'Previous page' })
+
+    await user.click(next)
+    expect(next).toHaveFocus()
+    await user.click(next)
+    expect(heading).toHaveFocus()
+
+    await user.click(previous)
+    expect(previous).toHaveFocus()
+    await user.click(previous)
+    expect(heading).toHaveFocus()
   })
 
   it('filters to unread, and says when there is nothing left', async () => {

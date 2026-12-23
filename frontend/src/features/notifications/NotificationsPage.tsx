@@ -30,6 +30,11 @@ export default function NotificationsPage() {
       ...(next > 1 && { page: String(next) }),
     })
   const filter = unreadOnly ? 'unread' : 'all'
+  const turnTo = (next: number) => {
+    // The button pressed is about to be disabled, which would drop focus to the body.
+    if (next === 1 || next === pages) heading.current?.focus()
+    show(filter, next)
+  }
 
   return (
     <section aria-labelledby="notifications-title" className="mx-auto max-w-3xl space-y-4 p-4">
@@ -103,7 +108,7 @@ export default function NotificationsPage() {
                 variant="outline"
                 size="sm"
                 disabled={page === 1}
-                onClick={() => show(filter, page - 1)}
+                onClick={() => turnTo(page - 1)}
               >
                 Previous page
               </Button>
@@ -111,7 +116,7 @@ export default function NotificationsPage() {
                 variant="outline"
                 size="sm"
                 disabled={page === pages}
-                onClick={() => show(filter, page + 1)}
+                onClick={() => turnTo(page + 1)}
               >
                 Next page
               </Button>

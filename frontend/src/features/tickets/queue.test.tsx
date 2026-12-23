@@ -9,7 +9,13 @@ import { gate } from '@/test/gate'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
-vi.mock('@/lib/cable', () => ({ resetCable: vi.fn(), cable: { subscribe: vi.fn(() => () => {}) } }))
+vi.mock('@/lib/cable', () => ({
+  resetCable: vi.fn(),
+  cable: {
+    subscribe: vi.fn(() => () => {}),
+    join: vi.fn(() => ({ perform: vi.fn(), unsubscribe: vi.fn() })),
+  },
+}))
 
 const TICKETS = [ticketFor(1001), ticketFor(1002), ticketFor(1003)]
 let listRequests: URLSearchParams[] = []
@@ -366,6 +372,26 @@ describe('ticket queue', () => {
     const { router } = setup({ path: '/app/tickets?page=4' })
 
     await waitFor(() => expect(router.state.location.search).toBe('?page=1'))
+  })
+
+  it('moves focus to the heading when a pager button disables itself', async () => {
+    setup()
+    server.use(
+      http.get('*/api/v1/tickets', ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get('page') ?? 1)
+        return HttpResponse.json({ tickets: TICKETS, meta: { page, pages: 2, count: 30 } })
+      }),
+    )
+    const user = userEvent.setup()
+    await screen.findByText(/page 1 of 2/)
+    const heading = screen.getByRole('heading', { name: 'Tickets' })
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(heading).toHaveFocus()
+
+    await screen.findByText(/page 2 of 2/)
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(heading).toHaveFocus()
   })
 
   it('refetches the list when the socket reconnects', async () => {

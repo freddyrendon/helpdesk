@@ -16,6 +16,13 @@ export const useNotifications = () =>
     queryFn: () => api<NotificationList>('/notifications'),
   })
 
+/** Asks again, not settling for a response already on its way. */
+async function refresh(client: QueryClient) {
+  const queryKey = keys.notifications()
+  await client.cancelQueries({ queryKey })
+  await client.invalidateQueries({ queryKey })
+}
+
 async function receive(client: QueryClient, notification: Notification) {
   const queryKey = keys.notifications()
   // A response already on its way may not include this one: drop it and ask again.
@@ -39,20 +46,20 @@ export function useLiveNotifications(onArrival: (notification: Notification) => 
     latest.current = onArrival
   })
 
-  useEffect(
-    () =>
-      cable.subscribe<UserMessage>(
-        'UserChannel',
-        {},
-        (message) => {
-          if (message.type !== 'notification.created') return
-          void receive(client, message.notification)
-          latest.current(message.notification)
-        },
-        () => void client.invalidateQueries({ queryKey: keys.notifications() }),
-      ),
-    [client],
-  )
+  useEffect(() => {
+    const connection = cable.join<UserMessage>(
+      'UserChannel',
+      {},
+      (message) => {
+        if (message.type !== 'notification.created') return
+        void receive(client, message.notification)
+        latest.current(message.notification)
+      },
+      // Also after a reconnect: whatever was sent while not subscribed is lost.
+      { onConnected: () => void refresh(client) },
+    )
+    return connection.unsubscribe
+  }, [client])
 }
 
 export type ReadTarget = { ids: number[] } | { all: true }

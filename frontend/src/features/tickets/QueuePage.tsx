@@ -94,6 +94,13 @@ export default function QueuePage() {
     [setParams],
   )
 
+  const heading = useRef<HTMLHeadingElement>(null)
+  const turnTo = (next: number) => {
+    // The button pressed is about to be disabled, which would drop focus to the body.
+    if (next <= 1 || next >= (meta?.pages ?? 1)) heading.current?.focus()
+    goToPage(next)
+  }
+
   // Tickets leaving the list can leave the URL past its last page.
   const lastPage = !tickets.isPlaceholderData && meta && page > meta.pages ? meta.pages : undefined
   useEffect(() => {
@@ -287,7 +294,13 @@ export default function QueuePage() {
       </div>
       <section className="min-w-0 flex-1 space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="flex-1 text-xl font-semibold tracking-tight">Tickets</h1>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="flex-1 text-xl font-semibold tracking-tight outline-none"
+          >
+            Tickets
+          </h1>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -328,14 +341,14 @@ export default function QueuePage() {
             <span className="flex-1 text-muted-foreground tabular-nums">
               {meta.count} {meta.count === 1 ? 'ticket' : 'tickets'} · page {meta.page} of {meta.pages}
             </span>
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => goToPage(page - 1)}>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => turnTo(page - 1)}>
               Previous
             </Button>
             <Button
               variant="outline"
               size="sm"
               disabled={page >= meta.pages}
-              onClick={() => goToPage(page + 1)}
+              onClick={() => turnTo(page + 1)}
             >
               Next
             </Button>

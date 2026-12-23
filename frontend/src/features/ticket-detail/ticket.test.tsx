@@ -83,7 +83,8 @@ const composer = () => screen.findByRole('textbox', { name: /^(Public reply|Inte
 
 function stream() {
   const calls = vi.mocked(cable.join).mock.calls
-  const [, , receive, options] = calls[calls.length - 1]
+  // The header's bell joins UserChannel as well.
+  const [, , receive, options] = calls.findLast(([channel]) => channel === 'TicketChannel')!
   return {
     push: (data: TicketStreamMessage) => act(() => (receive as (d: unknown) => void)(data)),
     connect: () => act(() => options?.onConnected?.()),

@@ -10,7 +10,13 @@ import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 import { routes } from './router'
 
-vi.mock('@/lib/cable', () => ({ resetCable: vi.fn(), cable: { subscribe: vi.fn(() => () => {}) } }))
+vi.mock('@/lib/cable', () => ({
+  resetCable: vi.fn(),
+  cable: {
+    subscribe: vi.fn(() => () => {}),
+    join: vi.fn(() => ({ perform: vi.fn(), unsubscribe: vi.fn() })),
+  },
+}))
 
 const signedInAs = (role: Role, options?: { sandbox?: boolean }) =>
   server.use(http.get('*/api/v1/me', () => HttpResponse.json(meFor(role, options))))
