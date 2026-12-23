@@ -18,6 +18,9 @@ Rails.application.routes.draw do
       get "config", to: "config#show"
       resource :organization, controller: "organization", only: %i[show update]
       resources :sla_policies, only: %i[index update]
+      resources :automation_rules, only: %i[index show create update destroy] do
+        patch :reorder, on: :collection
+      end
       resources :users, only: %i[index show create update] do
         patch :deactivate, on: :member
       end

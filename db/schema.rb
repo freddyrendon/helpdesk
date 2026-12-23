@@ -10,10 +10,23 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000010) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000011) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "automation_rules", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.boolean "active", default: true, null: false
+    t.string "trigger", null: false
+    t.jsonb "conditions", default: [], null: false
+    t.jsonb "actions", default: [], null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "position"], name: "index_automation_rules_on_organization_id_and_position"
+  end
 
   create_table "canned_responses", force: :cascade do |t|
     t.bigint "organization_id", null: false
@@ -205,6 +218,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000010) do
     t.index ["organization_id"], name: "index_users_on_organization_id"
   end
 
+  add_foreign_key "automation_rules", "organizations", on_delete: :cascade
   add_foreign_key "canned_responses", "organizations", on_delete: :cascade
   add_foreign_key "canned_responses", "users", on_delete: :cascade
   add_foreign_key "categories", "organizations", on_delete: :cascade
