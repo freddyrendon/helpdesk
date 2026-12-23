@@ -18,6 +18,8 @@ module Api
       private
         def send_file_data(blob)
           response.headers["X-Content-Type-Options"] = "nosniff"
+          # Uploaded by strangers: opened directly, it runs nothing and has no origin.
+          response.headers["Content-Security-Policy"] = "sandbox"
           send_data blob.download,
                     filename: blob.filename.sanitized,
                     type: blob.content_type,

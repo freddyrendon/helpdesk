@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import type { Me } from '@/lib/types'
 import { AuthLayout, Field } from './AuthLayout'
-import { errorText, useEnterSession } from './session'
+import { errorText, useEnterSession, useConfig } from './session'
 
 const schema = z.object({
   email: z.string().trim().min(1, 'Enter your email'),
@@ -15,6 +15,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>
 
 export function LoginPage() {
+  const { data: config } = useConfig()
   const {
     register,
     handleSubmit,
@@ -30,12 +31,14 @@ export function LoginPage() {
       intro="Welcome back to your workspace."
       footer={
         <>
-          <p>
-            New here?{' '}
-            <Link to="/signup" className="font-medium text-primary hover:underline">
-              Create a workspace
-            </Link>
-          </p>
+          {config?.signups_enabled !== false && (
+            <p>
+              New here?{' '}
+              <Link to="/signup" className="font-medium text-primary hover:underline">
+                Create a workspace
+              </Link>
+            </p>
+          )}
           <p>
             Just looking?{' '}
             <Link to="/demo" className="font-medium text-primary hover:underline">

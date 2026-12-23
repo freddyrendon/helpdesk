@@ -339,6 +339,26 @@ describe('sign in and sign up', () => {
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
   })
 
+  it('points to the demo where new workspaces are turned off', async () => {
+    server.use(
+      http.get('*/api/v1/config', () =>
+        HttpResponse.json({ ai_enabled: false, demo_enabled: true, signups_enabled: false }),
+      ),
+    )
+    const { router } = renderApp('/signup')
+
+    expect(await screen.findByText(/new workspaces is turned off/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Create workspace' })).not.toBeInTheDocument()
+
+    await act(() => router.navigate('/login'))
+    expect(await screen.findByRole('button', { name: 'Log in' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Create a workspace' })).not.toBeInTheDocument()
+
+    await act(() => router.navigate('/demo'))
+    expect(await screen.findByRole('link', { name: 'Log in' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Sign up' })).not.toBeInTheDocument()
+  })
+
   it('creates a workspace and shows server validation errors', async () => {
     let fail = true
     const bodies = capture('/registrations', () =>

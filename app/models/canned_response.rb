@@ -4,7 +4,7 @@ class CannedResponse < ApplicationRecord
   PLACEHOLDER = /\{\{[^{}]+\}\}/
 
   validates :title, presence: true, length: { maximum: 100 }
-  validates :body, presence: true
+  validates :body, presence: true, length: { maximum: TEXT_LIMIT }
 
   # The body with its placeholders filled in for a ticket. Unknown ones stay.
   def body_for(ticket, agent:)

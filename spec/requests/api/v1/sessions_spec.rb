@@ -279,11 +279,11 @@ RSpec.describe "Sessions", type: :request do
       create(:organization, template: true)
       stub_const("ENV", ENV.to_h.except("ANTHROPIC_API_KEY"))
       get "/api/v1/config"
-      expect(json).to eq("ai_enabled" => false, "demo_enabled" => true)
+      expect(json).to eq("ai_enabled" => false, "demo_enabled" => true, "signups_enabled" => true)
 
       stub_const("ENV", ENV.to_h.merge("ANTHROPIC_API_KEY" => "test-key"))
       get "/api/v1/config"
-      expect(json).to eq("ai_enabled" => true, "demo_enabled" => true)
+      expect(json).to eq("ai_enabled" => true, "demo_enabled" => true, "signups_enabled" => true)
     end
   end
 

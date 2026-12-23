@@ -7,7 +7,7 @@ import { portalHandlers } from './portal'
 /** Default API handlers shared by every test. Feature tasks add theirs here. */
 export const handlers = [
   http.get('*/api/v1/config', () =>
-    HttpResponse.json<AppConfig>({ ai_enabled: false, demo_enabled: true }),
+    HttpResponse.json<AppConfig>({ ai_enabled: false, demo_enabled: true, signups_enabled: true }),
   ),
   http.get('*/api/v1/me', () => HttpResponse.json({ error: 'unauthenticated' }, { status: 401 })),
   // Before the empty defaults below: the first match wins.

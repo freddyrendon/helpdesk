@@ -146,6 +146,7 @@ describe('api', () => {
     await expect(api('/config')).resolves.toEqual({
       ai_enabled: false,
       demo_enabled: true,
+      signups_enabled: true,
     })
     server.use(http.get('*/api/v1/config', () => HttpResponse.json({ ai_enabled: true })))
     await expect(api('/config')).resolves.toEqual({ ai_enabled: true })

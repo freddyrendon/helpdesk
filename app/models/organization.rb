@@ -46,6 +46,12 @@ class Organization < ApplicationRecord
     end
   end
 
+  # Whether strangers may create workspaces (POST /registrations). Off in
+  # production unless asked for: real organizations have no storage budget.
+  def self.signups_enabled?
+    ENV.fetch("ALLOW_SIGNUPS") { Rails.env.production? ? "false" : "true" } == "true"
+  end
+
   # Extension point, called once when an organization registers; safe to call again.
   def install_defaults!
     SlaPolicy::DEFAULTS.each do |priority, minutes|

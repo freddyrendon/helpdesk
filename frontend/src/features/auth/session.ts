@@ -32,6 +32,7 @@ export function forgetIdentity(client: QueryClient, ...keep: (readonly unknown[]
 
 const ERROR_CODES: Record<string, string> = {
   invalid_credentials: 'Wrong email or password.',
+  signups_disabled: 'Creating new workspaces is turned off here. Try the one-click demo instead.',
   invalid_csrf_token: 'This page was out of date. Reload and try again.',
 }
 

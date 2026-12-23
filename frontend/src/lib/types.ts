@@ -60,6 +60,7 @@ export interface Me {
 /** `GET /api/v1/config` */
 export interface AppConfig {
   ai_enabled: boolean
+  signups_enabled: boolean
   demo_enabled: boolean
 }
 

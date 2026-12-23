@@ -3,7 +3,12 @@
 One free [Render](https://render.com) web service (this repository's `Dockerfile`)
 and one free [Neon](https://neon.tech) Postgres database. No other services: jobs,
 cache, WebSockets and attachments all live in that database. AI assist stays off
-because `ANTHROPIC_API_KEY` is not set.
+because `ANTHROPIC_API_KEY` is not set. Leave it unset on a public demo: anyone can
+start one, and every AI call is billed to you.
+
+`render.yaml` also sets `ALLOW_SIGNUPS=false`, so visitors use demo sandboxes and
+cannot create workspaces (which have no storage budget). To create your own real
+workspace, set it to `true`, sign up, and set it back.
 
 ## 1. Create the database (Neon)
 

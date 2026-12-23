@@ -197,7 +197,7 @@ RSpec.describe "Demo", type: :request do
       expect(response).to have_http_status(:created)
       expect(json.dig("user", "email")).to eq("new.agent#{suffix}@example.com")
 
-      delete "/api/v1/session"
+      # Only someone signed in to the sandbox may sign up there.
       post "/api/v1/portal/#{organization.slug}/registrations",
            params: { name: "Visitor", email: "visitor@example.com", password: "password123" }, as: :json
       expect(response).to have_http_status(:created)

@@ -1,22 +1,36 @@
-import { expect, test } from '@playwright/test'
-import { enterDemo, newVisitor, sandboxSlug } from './helpers'
+import { expect, test, type BrowserContext } from '@playwright/test'
+import { newVisitor } from './helpers'
 
-test("an agent sees a customer's reply without reloading", async ({ browser }) => {
-  const agent = await (await newVisitor(browser)).newPage()
-  await enterDemo(agent, 'agent')
-  const slug = await sandboxSlug(agent)
-
-  // Switching persona would end the agent's session, so the second person is a
-  // new customer of the same sandbox, signed up through its portal's API.
-  const visitor = await newVisitor(browser)
-  const config = await visitor.request.get('/api/v1/config')
-  expect(config.ok()).toBe(true)
-  const token = (await visitor.cookies()).find((cookie) => cookie.name === 'CSRF-TOKEN')!.value
-  const registration = await visitor.request.post(`/api/v1/portal/${slug}/registrations`, {
+/** Signs the context up through the API, which leaves it signed in. */
+async function register(context: BrowserContext, path: string, data: Record<string, string>) {
+  await context.request.get('/api/v1/config')
+  const token = (await context.cookies()).find((cookie) => cookie.name === 'CSRF-TOKEN')!.value
+  const response = await context.request.post(`/api/v1${path}`, {
     headers: { 'X-CSRF-Token': decodeURIComponent(token) },
-    data: { name: 'Robin Vale', email: `robin.${Date.now()}@example.com`, password: 'password123' },
+    data: { ...data, password: 'password123' },
   })
-  expect(registration.status()).toBe(201)
+  expect(response.status()).toBe(201)
+  return response.json()
+}
+
+test("staff see a customer's reply without reloading", async ({ browser }) => {
+  // A demo visitor has one session, and only they may join their sandbox, so the
+  // two people here are a new workspace's admin and a customer of its portal.
+  const stamp = Date.now()
+  const staff = await newVisitor(browser)
+  const me = await register(staff, '/registrations', {
+    organization_name: `Realtime ${stamp}`,
+    name: 'Sam Staff',
+    email: `sam.${stamp}@example.com`,
+  })
+  const slug = me.organization.slug
+  const agent = await staff.newPage()
+
+  const visitor = await newVisitor(browser)
+  await register(visitor, `/portal/${slug}/registrations`, {
+    name: 'Robin Vale',
+    email: `robin.${stamp}@example.com`,
+  })
 
   const customer = await visitor.newPage()
   await customer.goto(`/o/${slug}/tickets/new`)

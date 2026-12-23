@@ -8,6 +8,11 @@ module Api
       before_action { authorize :ai, :use? }
       rate_limit to: 20, within: 1.hour, by: -> { Current.user.id },
                  with: -> { render_error "rate_limited", :too_many_requests }
+      # Demo visitors are many users, so the spend is bounded by address and workspace too.
+      rate_limit to: 30, within: 1.hour, name: "ip",
+                 with: -> { render_error "rate_limited", :too_many_requests }
+      rate_limit to: 60, within: 1.hour, by: -> { Current.organization.id }, name: "organization",
+                 with: -> { render_error "rate_limited", :too_many_requests }
       before_action :set_ticket, only: %i[summary suggest_reply]
 
       rescue_from AiAssistant::Error do
@@ -27,6 +32,13 @@ module Api
         missing = %w[subject description].select { |field| ticket[field].to_s.strip.empty? }
         if missing.any?
           return render json: { errors: missing.map { |field| "#{field.capitalize} can't be blank" } },
+                        status: :unprocessable_content
+        end
+
+        long = ticket.keys.select { |field| ticket[field].to_s.length > ApplicationRecord::TEXT_LIMIT }
+        if long.any?
+          message = "is too long (maximum is #{ApplicationRecord::TEXT_LIMIT} characters)"
+          return render json: { errors: long.map { |field| "#{field.capitalize} #{message}" } },
                         status: :unprocessable_content
         end
 

@@ -13,8 +13,8 @@ class AiAssistant
   # Thinking counts toward this, so it is well above the length of an answer.
   MAX_TOKENS = 8_000
   # Seconds per attempt; a staff member is waiting on the request.
-  TIMEOUT = 30
-  MAX_RETRIES = 1
+  TIMEOUT = 15
+  MAX_RETRIES = 0
 
   MAX_MESSAGES = 30
   MAX_THREAD_CHARS = 12_000

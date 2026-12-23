@@ -21,6 +21,9 @@ services:
         sync: false
       # Sized for Neon's free 0.5 GB: 80 sandboxes of about 4 MB, plus at most
       # 100 MB of uploads across all of them (20 MB each).
+      # No new workspaces on the public demo: only sandboxes have storage budgets.
+      - key: ALLOW_SIGNUPS
+        value: "false"
       - key: DEMO_MAX_SANDBOXES
         value: "80"
       - key: DEMO_SANDBOX_ATTACHMENT_BYTES

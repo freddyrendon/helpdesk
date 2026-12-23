@@ -7,7 +7,8 @@ module Api
 
       def show
         render json: { ai_enabled: AiAssistant.enabled?,
-                       demo_enabled: Organization.exists?(template: true) }
+                       demo_enabled: Organization.exists?(template: true),
+                       signups_enabled: Organization.signups_enabled? }
       end
     end
   end

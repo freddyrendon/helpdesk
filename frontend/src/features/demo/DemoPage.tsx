@@ -34,9 +34,11 @@ export function DemoPage() {
         <Button asChild variant="ghost" size="sm">
           <Link to="/login">Log in</Link>
         </Button>
-        <Button asChild variant="outline" size="sm">
-          <Link to="/signup">Sign up</Link>
-        </Button>
+        {config?.signups_enabled !== false && (
+          <Button asChild variant="outline" size="sm">
+            <Link to="/signup">Sign up</Link>
+          </Button>
+        )}
         <ThemeToggle />
       </header>
 

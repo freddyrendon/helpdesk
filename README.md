@@ -97,6 +97,13 @@ Swagger UI is served at `/api-docs` (source: `swagger/`).
 
 ## Security notes
 
+- **Workspace sign-ups are off in the public demo** (`ALLOW_SIGNUPS=false`, also
+  the production default). Only demo sandboxes have storage budgets; turn it on
+  only for people you trust. Portal sign-up inside a real organization is open.
+  A sandbox's portal takes sign-ups only from someone signed in to that sandbox.
+- **An email address is one account across the whole deployment.** The same
+  person cannot register with two organizations under one address, and a
+  sign-up form's "already taken" reveals that the address has an account somewhere.
 - **Email is never delivered in production.** Every message is stored in the
   organization's Outbox. By design, the admins of a real (non-demo) organization
   can therefore read members' password-reset and invitation links there, and use
@@ -104,7 +111,9 @@ Swagger UI is served at `/api-docs` (source: `swagger/`).
   swap the `:outbox` delivery method for a real provider first.
 - **Demo sandboxes** are private to the visitor, capped in number and upload size,
   and purged after 24 idle hours. Do not put anything real in one.
-- **AI assist is off in the public demo** (no API key). With a key set, ticket
+- **AI assist is off in the public demo** (no API key; leave `ANTHROPIC_API_KEY`
+  unset there, because anyone can start a demo and spend it). Calls are limited
+  per user, IP address and organization. With a key set, ticket
   text is sent to the Claude API when a staff member asks for a summary
   or a suggested reply.
 - Sessions are HTTP-only cookies with CSRF protection; sign-in, demo, password and

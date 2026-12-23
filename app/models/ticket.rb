@@ -29,16 +29,18 @@ class Ticket < ApplicationRecord
   # public_search_vector (no internal notes) for customers. Kept current by
   # the callbacks below and on TicketMessage and User.
   self.ignored_columns += %w[search_vector public_search_vector]
+  # A tsvector may not pass 1 MB, so only this much of a thread, newest first, is indexed.
+  SEARCHED_THREAD_CHARS = 100_000
   SEARCH_VECTOR_SQL = <<~SQL.squish.freeze
     UPDATE tickets SET
       search_vector = setweight(to_tsvector('english', subject), 'A')
         || setweight(to_tsvector('english', description), 'B')
         || setweight(to_tsvector('english', users.name || ' ' || users.email), 'B')
-        || setweight(to_tsvector('english', COALESCE((SELECT string_agg(body, ' ') FROM ticket_messages
+        || setweight(to_tsvector('english', COALESCE((SELECT left(string_agg(body, ' ' ORDER BY ticket_messages.id DESC), #{SEARCHED_THREAD_CHARS}) FROM ticket_messages
                                                       WHERE ticket_id = tickets.id), '')), 'C'),
       public_search_vector = setweight(to_tsvector('english', subject), 'A')
         || setweight(to_tsvector('english', description), 'B')
-        || setweight(to_tsvector('english', COALESCE((SELECT string_agg(body, ' ') FROM ticket_messages
+        || setweight(to_tsvector('english', COALESCE((SELECT left(string_agg(body, ' ' ORDER BY ticket_messages.id DESC), #{SEARCHED_THREAD_CHARS}) FROM ticket_messages
                                                       WHERE ticket_id = tickets.id AND NOT internal), '')), 'C')
     FROM users WHERE users.id = tickets.requester_id AND tickets.id IN (:ids)
   SQL
@@ -78,7 +80,7 @@ class Ticket < ApplicationRecord
                                              saved_change_to_requester_id? }
 
   validates :subject, presence: true, length: { maximum: 200 }
-  validates :description, presence: true
+  validates :description, presence: true, length: { maximum: TEXT_LIMIT }
   validates :csat_score, inclusion: { in: 1..5 }, allow_nil: true
   # Checked on change only, so a later role change or deactivation never locks old tickets.
   validate :requester_is_a_customer, if: :will_save_change_to_requester_id?

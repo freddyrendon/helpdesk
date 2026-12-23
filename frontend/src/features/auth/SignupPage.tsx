@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import type { Me } from '@/lib/types'
 import { AuthLayout, Field } from './AuthLayout'
-import { errorText, useEnterSession } from './session'
+import { errorText, useConfig, useEnterSession } from './session'
 
 const schema = z.object({
   organization_name: z.string().trim().min(1, 'Name your workspace'),
@@ -17,6 +17,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>
 
 export function SignupPage() {
+  const { data: config } = useConfig()
   const {
     register,
     handleSubmit,
@@ -28,6 +29,27 @@ export function SignupPage() {
   const signup = useEnterSession((values: Values) =>
     api<Me>('/registrations', { method: 'POST', json: values }),
   )
+
+  if (config?.signups_enabled === false) {
+    return (
+      <AuthLayout
+        title="Sign up"
+        intro="Creating new workspaces is turned off on this public demo."
+        footer={
+          <p>
+            Already have an account?{' '}
+            <Link to="/login" className="font-medium text-primary hover:underline">
+              Log in
+            </Link>
+          </p>
+        }
+      >
+        <Button asChild size="lg" className="mt-6 w-full">
+          <Link to="/demo">Try the one-click demo</Link>
+        </Button>
+      </AuthLayout>
+    )
+  }
 
   return (
     <AuthLayout

@@ -24,7 +24,7 @@ class TicketMessage < ApplicationRecord
   scope :visible_to_customers, -> { where(internal: false) }
   scope :chronological, -> { order(:created_at, :id) }
 
-  validates :body, presence: true
+  validates :body, presence: true, length: { maximum: TEXT_LIMIT }
   validate :author_belongs_to_the_tickets_organization
   validate :customers_cannot_write_notes
   validate :attachments_within_limits, if: -> { attachment_changes.key?("attachments") }

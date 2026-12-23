@@ -4,6 +4,7 @@ module Api
       class TicketsController < CustomerController
         include Pagy::Method
         include CustomerTicketParams
+        include TicketRateLimit
 
         PER_PAGE = 25
 

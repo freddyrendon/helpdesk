@@ -10,6 +10,8 @@ module Api
 
       # A new workspace and its first admin.
       def create
+        return render_error("signups_disabled", :forbidden) unless Organization.signups_enabled?
+
         user = Organization.transaction do
           organization = Organization.create_with_unique_slug!(name: params[:organization_name], last_active_at: Time.current)
           organization.install_defaults!
@@ -22,11 +24,17 @@ module Api
       # A customer joining an existing organization through its portal.
       def create_customer
         organization = Organization.with_portal.find_by!(slug: params[:org_slug])
+        # A demo sandbox is private to its visitor: nobody else may join it.
+        raise ActiveRecord::RecordNotFound if organization.sandbox? && !signed_in_to?(organization)
 
         sign_up organization.users.create!(user_params.merge(role: "customer"))
       end
 
       private
+        def signed_in_to?(organization)
+          resume_session.present? && Current.organization == organization
+        end
+
         def user_params
           permitted(:name, :email, :password)
         end
