@@ -55,6 +55,12 @@ export function Thread({ ticket }: { ticket: TicketDetail }) {
       {activity && events.isError && !events.data && (
         <Failed what="Activity" onRetry={() => void events.refetch()} />
       )}
+      {activity && events.isLoading && (
+        <Skeleton aria-label="Loading activity" className="h-4 w-1/2" />
+      )}
+      {activity && events.data?.length === 0 && (
+        <p className="px-3 text-xs text-muted-foreground">No activity</p>
+      )}
       {entries.map((entry) =>
         'message' in entry ? (
           <MessageItem key={entry.key} message={entry.message} />

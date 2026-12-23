@@ -10,7 +10,7 @@ import { duration, label } from '@/lib/format'
 import { useNow } from '@/lib/now'
 import type { TicketDetail, TicketPriority, TicketStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
-import { useCanUpdate, useUpdateTicket } from './api'
+import { useCanUpdate, useIsLeadOrAdmin, useUpdateTicket } from './api'
 import { RequesterCard } from './RequesterCard'
 
 const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'on_hold', 'solved', 'closed']
@@ -97,6 +97,7 @@ function Tags({ ticket, disabled }: { ticket: TicketDetail; disabled: boolean })
   return (
     <div className="space-y-2">
       <h2 className="text-xs font-semibold text-muted-foreground uppercase">Tags</h2>
+      {ticket.tags.length === 0 && <p className="text-sm text-muted-foreground">No tags</p>}
       <ul aria-label="Tags" className="flex flex-wrap gap-1">
         {ticket.tags.map((tag) => (
           <li key={tag}>
@@ -152,7 +153,8 @@ function Tags({ ticket, disabled }: { ticket: TicketDetail; disabled: boolean })
 
 /** The ticket's editable properties, its clocks, its requester and their rating. */
 export function PropertiesPanel({ ticket }: { ticket: TicketDetail }) {
-  const { me, can } = useMe()
+  const { me } = useMe()
+  const lead = useIsLeadOrAdmin()
   const update = useUpdateTicket(ticket.number)
   const canUpdate = useCanUpdate(ticket)
   const disabled = !canUpdate
@@ -161,7 +163,7 @@ export function PropertiesPanel({ ticket }: { ticket: TicketDetail }) {
   const categories = useCategories()
 
   // Agents may only take a ticket or let it go.
-  const assignees = can('bulk_assign_any') ? staff : me ? [me.user] : []
+  const assignees = lead ? staff : me ? [me.user] : []
   const byId = <T extends { id: number }>(list: T[], value: string) =>
     list.find((each) => String(each.id) === value) ?? null
   const withNone = (list: { id: number; name: string }[], none: string): [string, string][] => [

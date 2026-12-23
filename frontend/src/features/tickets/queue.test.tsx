@@ -4,7 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cable } from '@/lib/cable'
 import type { OrgMessage, Role, SavedView, Ticket } from '@/lib/types'
-import { meFor, ticketFor } from '@/test/fixtures'
+import { directoryFor, directoryUser, meFor, ticketFor } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
@@ -22,6 +22,11 @@ function setup({
   server.use(
     http.get('*/api/v1/me', () => HttpResponse.json(meFor(role))),
     http.get('*/api/v1/saved_views', () => HttpResponse.json({ saved_views: views })),
+    http.get('*/api/v1/directory/users', ({ request }) => {
+      const wanted = new URL(request.url).searchParams.get('role')
+      const maria = directoryUser(4, 'Maria Lopez', { role: 'customer' })
+      return HttpResponse.json(directoryFor(wanted === 'customer' ? [maria] : []))
+    }),
     http.get('*/api/v1/tickets', ({ request }) => {
       const params = new URL(request.url).searchParams
       if (params.get('per_page') !== '1') listRequests.push(params)

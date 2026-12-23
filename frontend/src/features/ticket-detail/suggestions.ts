@@ -7,7 +7,3 @@ export function tokenAt(text: string, caret: number) {
 }
 
 export type Token = NonNullable<ReturnType<typeof tokenAt>>
-
-/** `@handle`: the email's local part, without a demo sandbox's `+sb1a2b3c` suffix. */
-export const mentionHandle = (email: string) =>
-  email.split('@')[0].replace(/\+sb[0-9a-f]{6}$/i, '')

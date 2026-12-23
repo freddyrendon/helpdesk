@@ -19,6 +19,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { errorText } from '@/features/auth/session'
 import { useMe } from '@/features/auth/useMe'
+import { useUsers } from '@/features/tickets/api'
 import { isMac } from '@/lib/shortcuts'
 import type { TicketDetail, TicketStatus } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -28,10 +29,10 @@ import {
   useCanUpdate,
   useCannedResponses,
   useSendMessage,
-  useStaffWithEmail,
 } from './api'
 import { fileError, formatSize } from './files'
-import { mentionHandle, tokenAt, type Token } from './suggestions'
+import { SuggestionList, type Source, type Suggestion } from './SuggestionList'
+import { tokenAt, type Token } from './suggestions'
 
 export type Mode = 'reply' | 'note'
 
@@ -70,7 +71,9 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
   const [token, setToken] = useState<Token | null>(null)
   const [active, setActive] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const [preview, setPreview] = useState(false)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [focusRequest, setFocusRequest] = useState(0)
   const draft = drafts[mode]
@@ -78,7 +81,7 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
   const canUpdate = useCanUpdate(ticket)
   const { me } = useMe()
   const canned = useCannedResponses(token?.trigger === '#')
-  const staff = useStaffWithEmail()
+  const staff = useUsers('staff', token?.trigger === '@' && mode === 'note')
 
   const update = (target: Mode, change: (draft: Draft) => Partial<Draft>) =>
     setDrafts((all) => ({ ...all, [target]: { ...all[target], ...change(all[target]) } }))
@@ -88,31 +91,51 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
     setToken(null)
     setError(undefined)
   }
+  const write = () => {
+    setPreview(false)
+    setFocusRequest((count) => count + 1)
+  }
   useImperativeHandle(ref, () => ({
     focus: (next) => {
       switchTo(next)
-      setFocusRequest((count) => count + 1)
+      write()
     },
   }))
   useEffect(() => {
     if (focusRequest) textarea.current?.focus()
   }, [focusRequest])
 
-  const options: { id: number; title: string; detail: string }[] = !token
-    ? []
-    : token.trigger === '#'
+  // `@` only means something in a note.
+  const trigger = token?.trigger === '#' || mode === 'note' ? token?.trigger : undefined
+  const query = token?.query.toLowerCase() ?? ''
+  const source: Source | undefined =
+    trigger === '#'
+      ? {
+          name: 'Canned responses',
+          empty: 'No canned responses',
+          isLoading: canned.isLoading,
+          isError: canned.isError && !canned.data,
+          retry: () => void canned.refetch(),
+        }
+      : trigger === '@'
+        ? {
+            name: 'Teammates',
+            empty: 'No matching teammates',
+            isLoading: staff.isLoading,
+            isError: staff.isError && !staff.data,
+            retry: () => void staff.refetch(),
+          }
+        : undefined
+  const options: Suggestion[] =
+    trigger === '#'
       ? (canned.data ?? [])
-          .filter((each) => each.title.toLowerCase().includes(token.query.toLowerCase()))
+          .filter((each) => each.title.toLowerCase().includes(query))
           .map((each) => ({ id: each.id, title: each.title, detail: each.body }))
-      : mode === 'note'
-        ? staff
+      : trigger === '@'
+        ? (staff.data ?? [])
             .filter((user) => user.id !== me?.user.id)
-            .filter((user) =>
-              `${user.name} ${mentionHandle(user.email)}`
-                .toLowerCase()
-                .includes(token.query.toLowerCase()),
-            )
-            .map((user) => ({ id: user.id, title: user.name, detail: `@${mentionHandle(user.email)}` }))
+            .filter((user) => `${user.name} ${user.handle}`.toLowerCase().includes(query))
+            .map((user) => ({ id: user.id, title: user.name, detail: `@${user.handle}` }))
         : []
   const open = options.length > 0
 
@@ -128,7 +151,7 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
       }
     })
 
-  const choose = async (option: (typeof options)[number]) => {
+  const choose = async (option: Suggestion) => {
     const found = token!
     const target = mode
     setToken(null)
@@ -161,7 +184,7 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
     update(mode, () => ({ body }))
     setToken(tokenAt(body, body.length))
     setActive(0)
-    textarea.current?.focus()
+    write()
   }
 
   const submit = (status?: TicketStatus) => {
@@ -195,7 +218,7 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
     if (event.key === 'Escape') {
       event.preventDefault()
       // First out of the list, then out of the field; Esc again leaves the page.
-      return open ? setToken(null) : event.currentTarget.blur()
+      return source ? setToken(null) : event.currentTarget.blur()
     }
     if (!open) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -252,7 +275,7 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
                   ? { body: `${body}\n\n${suggestion}`, suggestion: undefined }
                   : { body: suggestion, suggestion },
               )
-              setFocusRequest((count) => count + 1)
+              write()
             }}
           />
         </div>
@@ -261,6 +284,8 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
             ref={textarea}
             label={label}
             value={draft.body}
+            preview={preview}
+            onPreviewChange={setPreview}
             readOnly={send.isPending}
             placeholder={
               mode === 'note'
@@ -273,33 +298,22 @@ export function Composer({ ticket, onTyping, ref }: ComposerProps) {
             aria-activedescendant={open ? `suggestion-${options[active]?.id}` : undefined}
             onChange={(event) => type(event.target.value, event.target.selectionStart)}
             onKeyDown={onKeyDown}
-            onBlur={() => setToken(null)}
+            onBlur={(event) => {
+              // Tabbing into the popup (to retry) keeps it open.
+              if (!popup.current?.contains(event.relatedTarget)) setToken(null)
+            }}
           >
-            {open && (
-              <ul
-                id="composer-suggestions"
-                role="listbox"
-                aria-label={token?.trigger === '#' ? 'Canned responses' : 'Teammates'}
-                className="absolute bottom-full z-10 mb-1 max-h-52 w-full max-w-md overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
-              >
-                {options.map((option, index) => (
-                  <li
-                    key={option.id}
-                    id={`suggestion-${option.id}`}
-                    role="option"
-                    aria-selected={index === active}
-                    // Keeps the field focused, or its blur would close the list first.
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => void choose(option)}
-                    className="cursor-pointer rounded-md px-2 py-1 aria-selected:bg-accent"
-                  >
-                    <span className="font-medium">{option.title}</span>
-                    <span className="ml-2 line-clamp-1 text-xs text-muted-foreground">
-                      {option.detail}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+            {source && (
+              <SuggestionList
+                ref={popup}
+                source={source}
+                options={options}
+                active={active}
+                onChoose={(option) => void choose(option)}
+                onClose={() => setToken(null)}
+                onLeave={() => setToken(null)}
+                field={() => textarea.current}
+              />
             )}
           </MarkdownEditor>
         </TabsContent>

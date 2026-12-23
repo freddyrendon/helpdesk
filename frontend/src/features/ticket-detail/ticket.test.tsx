@@ -4,7 +4,13 @@ import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cable } from '@/lib/cable'
 import type { Message, Role, TicketDetail, TicketStreamMessage } from '@/lib/types'
-import { meFor, messageFor, ticketDetailFor } from '@/test/fixtures'
+import {
+  directoryFor,
+  directoryUser,
+  meFor,
+  messageFor,
+  ticketDetailFor,
+} from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
@@ -269,31 +275,130 @@ describe('ticket detail', () => {
     expect(rendered).toEqual({ ticket_number: 1001 })
   })
 
-  it('completes @mentions in notes with the handle, minus the sandbox suffix', async () => {
-    setup({ role: 'lead' })
+  it('says when there are no canned responses, leaving Enter to the field', async () => {
+    setup()
     server.use(
-      http.get('*/api/v1/users', () =>
-        HttpResponse.json({
-          users: [
-            {
-              id: 3,
-              name: 'Dana Kim',
-              email: 'dana+sb0a1b2c@acme.test',
-              role: 'agent',
-              active: true,
-              avatar_color: null,
-              title: null,
-            },
-          ],
-        }),
+      http.get('*/api/v1/canned_responses', async () => {
+        await delay(50)
+        return HttpResponse.json({ canned_responses: [] })
+      }),
+    )
+    await userEvent.type(await composer(), '#')
+
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(await screen.findByText('No canned responses')).toBeInTheDocument()
+    await userEvent.keyboard('{Enter}')
+    expect(await composer()).toHaveValue('#\n')
+  })
+
+  it('says when canned responses fail to load, and retries', async () => {
+    let fail = true
+    setup()
+    server.use(
+      http.get('*/api/v1/canned_responses', () =>
+        fail
+          ? HttpResponse.json({ error: 'boom' }, { status: 500 })
+          : HttpResponse.json({
+              canned_responses: [{ id: 5, title: 'Greeting', body: 'Hi', shared: true, user_id: null }],
+            }),
       ),
+    )
+    await userEvent.type(await composer(), '#')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Canned responses could not be loaded')
+
+    fail = false
+    // Reachable by keyboard: moving to it must not close the list.
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Retry' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+
+    expect(await screen.findByRole('option', { name: /Greeting/ })).toBeInTheDocument()
+    expect(await composer()).toHaveFocus()
+  })
+
+  it.each([
+    ['none match', 200, 'No matching teammates'],
+    ['the list fails', 500, 'Teammates could not be loaded'],
+  ])('says when %s for a mention', async (_, status, text) => {
+    setup()
+    server.use(http.get('*/api/v1/directory/users', () => HttpResponse.json(directoryFor([]), { status })))
+    await composer()
+    await userEvent.click(screen.getByRole('tab', { name: 'Internal note' }))
+    await userEvent.type(await composer(), '@zz')
+
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it('returns to Write when asked to reply or note', async () => {
+    setup()
+    await composer()
+    await userEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    await userEvent.keyboard('r')
+
+    expect(screen.getByRole('button', { name: 'Write' })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(async () => expect(await composer()).toHaveFocus())
+  })
+
+  it('shows loading and empty activity, and no tags', async () => {
+    setup()
+    server.use(
+      http.get('*/api/v1/tickets/1001/events', async () => {
+        await delay(50)
+        return HttpResponse.json({ events: [] })
+      }),
+    )
+    await composer()
+    expect(screen.getByText('No tags')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Show activity' }))
+
+    expect(screen.getByLabelText('Loading activity')).toBeInTheDocument()
+    expect(await screen.findByText('No activity')).toBeInTheDocument()
+  })
+
+  it('keeps a queued edit of the same field when the earlier one is refused', async () => {
+    let requests = 0
+    setup()
+    server.use(
+      http.patch('*/api/v1/tickets/1001', async () => {
+        const first = ++requests === 1
+        await delay(first ? 100 : 300)
+        return HttpResponse.json({ errors: [first ? 'First refused' : 'Second refused'] }, { status: 422 })
+      }),
+    )
+    const pick = async (from: string, to: string) => {
+      await userEvent.click(await screen.findByRole('button', { name: `Status: ${from}` }))
+      await userEvent.click(screen.getByRole('menuitem', { name: to }))
+    }
+    await pick('Open', 'Pending')
+    await pick('Pending', 'Solved')
+
+    expect(await screen.findByText('First refused')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Status: Solved' })).toBeInTheDocument()
+    expect(await screen.findByText('Second refused')).toBeInTheDocument()
+    // Back to what the server last agreed to, not to the refused first choice.
+    expect(screen.getByRole('button', { name: 'Status: Open' })).toBeInTheDocument()
+  })
+
+  it.each(['agent', 'lead'] as const)('completes @mentions for %s with the API handle', async (role) => {
+    let asked: string | null = null
+    setup({ role })
+    server.use(
+      http.get('*/api/v1/directory/users', ({ request }) => {
+        asked = new URL(request.url).searchParams.get('role')
+        return HttpResponse.json(
+          directoryFor(
+            asked === 'staff' ? [directoryUser(7, 'Sam Ortiz', { handle: 'sam.ortiz' })] : [],
+          ),
+        )
+      }),
     )
     await composer()
     await userEvent.click(screen.getByRole('tab', { name: 'Internal note' }))
-    await userEvent.type(await composer(), 'ping @da')
-    await userEvent.click(await screen.findByRole('option', { name: /Dana Kim/ }))
+    await userEvent.type(await composer(), 'ping @sa')
+    await userEvent.click(await screen.findByRole('option', { name: /Sam Ortiz/ }))
 
-    expect(await composer()).toHaveValue('ping @dana ')
+    expect(await composer()).toHaveValue('ping @sam.ortiz ')
+    expect(asked).toBe('staff')
   })
 
   it('announces presence and shows who else is here', async () => {

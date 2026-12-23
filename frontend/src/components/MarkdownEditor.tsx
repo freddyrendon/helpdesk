@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { type ComponentProps, type ReactNode } from 'react'
 import { MarkdownView } from '@/components/MarkdownView'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -8,13 +8,15 @@ type MarkdownEditorProps = Omit<ComponentProps<'textarea'>, 'value' | 'children'
   value: string
   /** Names the field. */
   label: string
+  preview: boolean
+  onPreviewChange: (preview: boolean) => void
   /** Anything that floats below the field, such as a suggestion list. */
   children?: ReactNode
 }
 
 /** A Markdown field with Write and Preview. */
-export function MarkdownEditor({ value, label, children, className, ...props }: MarkdownEditorProps) {
-  const [preview, setPreview] = useState(false)
+export function MarkdownEditor(all: MarkdownEditorProps) {
+  const { value, label, preview, onPreviewChange, children, className, ...props } = all
 
   return (
     <div className="space-y-1">
@@ -26,7 +28,7 @@ export function MarkdownEditor({ value, label, children, className, ...props }: 
             size="xs"
             variant={preview === each ? 'secondary' : 'ghost'}
             aria-pressed={preview === each}
-            onClick={() => setPreview(each)}
+            onClick={() => onPreviewChange(each)}
           >
             {each ? 'Preview' : 'Write'}
           </Button>

@@ -8,7 +8,6 @@ import {
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { errorText } from '@/features/auth/session'
-import { useMe } from '@/features/auth/useMe'
 import { api } from '@/lib/api'
 import { cable } from '@/lib/cable'
 import { keys } from '@/lib/keys'
@@ -16,6 +15,8 @@ import type {
   BulkChanges,
   BulkResult,
   Category,
+  DirectoryUser,
+  DirectoryUsers,
   OrgMessage,
   Person,
   SavedView,
@@ -24,7 +25,6 @@ import type {
   Ticket,
   TicketList,
   TicketPriority,
-  User,
 } from '@/lib/types'
 import { filtersFromView, queryString, type Filters } from './filters'
 
@@ -80,43 +80,36 @@ export const useTags = () =>
     select: (data) => data.tags,
   })
 
-/** Only leads and admins may list users. */
-function useUsers() {
-  const { can } = useMe()
+/**
+ * Active users from the staff directory, every page of them. The one place that
+ * knows where people come from.
+ */
+export function useUsers(role: 'staff' | 'customer', enabled = true) {
   return useQuery({
-    queryKey: keys.users(),
-    queryFn: () => api<{ users: User[] }>('/users'),
-    select: (data) => data.users.filter((user) => user.active),
-    enabled: can('bulk_assign_any'),
+    queryKey: [...keys.users(), role],
+    queryFn: async () => {
+      const users: DirectoryUser[] = []
+      for (let page = 1, pages = 1; page <= pages; page++) {
+        const data = await api<DirectoryUsers>(
+          `/directory/users?role=${role}&per_page=100&page=${page}`,
+        )
+        users.push(...data.users)
+        pages = data.meta.pages
+      }
+      return users
+    },
+    enabled,
   })
 }
 
-/** Staff to filter or assign by. Agents cannot list users, so they see team members. */
-export function useStaff(): Pick<Person, 'id' | 'name'>[] {
-  const users = useUsers()
-  const teams = useTeams()
-  const people = users.data
-    ? users.data.filter((user) => user.role !== 'customer')
-    : (teams.data ?? []).flatMap((team) => team.members)
-  const unique = new Map(people.map((person) => [person.id, person]))
-  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name))
-}
+const byName = <T extends { name: string }>(people: T[]) =>
+  [...people].sort((a, b) => a.name.localeCompare(b.name))
 
-/** Customers a ticket can be opened for. Agents only learn of those who have written before. */
-export function useRequesters(): Person[] {
-  const { me, can } = useMe()
-  const users = useUsers()
-  const recent = useQuery({
-    queryKey: keys.tickets({ requesters: true }),
-    queryFn: () => api<TicketList>('/tickets?per_page=100&sort=created_desc'),
-    enabled: Boolean(me) && !can('bulk_assign_any'),
-  })
-  const people: Person[] = can('bulk_assign_any')
-    ? (users.data ?? []).filter((user) => user.role === 'customer')
-    : (recent.data?.tickets ?? []).map((ticket) => ticket.requester)
-  const unique = new Map(people.map((person) => [person.id, person]))
-  return [...unique.values()].sort((a, b) => a.name.localeCompare(b.name))
-}
+/** Staff to filter or assign by. */
+export const useStaff = (): Pick<Person, 'id' | 'name'>[] => byName(useUsers('staff').data ?? [])
+
+/** Customers a ticket can be opened for. */
+export const useRequesters = (): Person[] => byName(useUsers('customer').data ?? [])
 
 export function useBulkUpdate(onDone: (result: BulkResult) => void) {
   const client = useQueryClient()

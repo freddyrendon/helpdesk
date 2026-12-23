@@ -1,4 +1,4 @@
-import type { Me, Message, Role, Ticket, TicketDetail } from '@/lib/types'
+import type { DirectoryUser, DirectoryUsers, Me, Message, Role, Ticket, TicketDetail } from '@/lib/types'
 
 export const PERSONA_NAMES: Record<Role, string> = {
   admin: 'Alex Morgan',
@@ -86,3 +86,22 @@ export function messageFor(id: number, body: string, overrides: Partial<Message>
     ...overrides,
   }
 }
+
+export function directoryUser(id: number, name: string, overrides: Partial<DirectoryUser> = {}): DirectoryUser {
+  const handle = name.split(' ')[0].toLowerCase()
+  return {
+    id,
+    name,
+    email: `${handle}+sb0a1b2c@acme.test`,
+    role: 'agent',
+    avatar_color: null,
+    active: true,
+    handle,
+    ...overrides,
+  }
+}
+
+export const directoryFor = (users: DirectoryUser[]): DirectoryUsers => ({
+  users,
+  meta: { page: 1, pages: 1, count: users.length },
+})

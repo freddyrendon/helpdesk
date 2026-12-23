@@ -16,7 +16,6 @@ import type {
   TicketPriority,
   TicketStatus,
   TicketStreamMessage,
-  User,
 } from '@/lib/types'
 
 export const useTicket = (number: number) =>
@@ -62,21 +61,16 @@ export const renderCannedResponse = (id: number, ticketNumber: number) =>
     json: { ticket_number: ticketNumber },
   })
 
-/** Active staff with their emails, for mentions. Only leads and admins may list them. */
-export function useStaffWithEmail() {
-  const { can } = useMe()
-  const users = useQuery({
-    queryKey: keys.users(),
-    queryFn: () => api<{ users: User[] }>('/users'),
-    enabled: can('bulk_assign_any'),
-  })
-  return (users.data?.users ?? []).filter((user) => user.active && user.role !== 'customer')
+export function useIsLeadOrAdmin() {
+  const role = useMe().me?.user.role
+  return role === 'lead' || role === 'admin'
 }
 
 /** Agents may change tickets that are theirs or nobody's; leads and admins any. */
 export function useCanUpdate(ticket: TicketDetail) {
-  const { me, can } = useMe()
-  return can('bulk_assign_any') || !ticket.assignee || ticket.assignee.id === me?.user.id
+  const { me } = useMe()
+  const lead = useIsLeadOrAdmin()
+  return lead || !ticket.assignee || ticket.assignee.id === me?.user.id
 }
 
 function mergeById<T extends { id: number }>(list: T[], added: T[]) {
@@ -145,6 +139,10 @@ const pick = (ticket: TicketDetail, like: Partial<TicketDetail>) =>
 
 const updateKey = (number: number) => ['update-ticket', number]
 
+interface Rollback {
+  previous: Partial<TicketDetail>
+}
+
 /** Property edits: shown at once, put back with a toast if the API says no. */
 export function useUpdateTicket(number: number) {
   const client = useQueryClient()
@@ -166,7 +164,7 @@ export function useUpdateTicket(number: number) {
       if (!current) return
       const next = apply(current)
       patch(next)
-      return { previous: pick(current, next) }
+      return { previous: pick(current, next) } satisfies Rollback
     },
     onSuccess: ({ ticket }) => {
       // With another edit queued, this answer is already out of date.
@@ -175,7 +173,21 @@ export function useUpdateTicket(number: number) {
       }
     },
     onError: (error, _, context) => {
-      if (context) patch(context.previous)
+      if (context) {
+        // Edits queued behind this one, oldest first.
+        const queued = client
+          .getMutationCache()
+          .findAll({ mutationKey: updateKey(number), status: 'pending' })
+          .map((mutation) => mutation.state.context as Rollback | undefined)
+          .filter((other) => other && other !== context) as Rollback[]
+        for (const [key, value] of Object.entries(context.previous)) {
+          // A later edit of the same field stays on screen, and takes over the
+          // value to go back to, since ours was never accepted.
+          const later = queued.find((other) => key in other.previous)
+          if (later) Object.assign(later.previous, { [key]: value })
+          else patch({ [key]: value })
+        }
+      }
       toast.error(
         error instanceof ApiError && error.status === 403
           ? 'You do not have permission to change this ticket.'

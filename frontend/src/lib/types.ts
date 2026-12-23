@@ -32,6 +32,24 @@ export interface Abilities {
   manage_shared_views: boolean
 }
 
+/** As listed by `GET /api/v1/directory/users`; `title` is for leads and admins only. */
+export interface DirectoryUser {
+  id: number
+  name: string
+  email: string
+  role: Role
+  avatar_color: string | null
+  active: boolean
+  /** What to type after `@` to mention them. */
+  handle: string
+  title?: string | null
+}
+
+export interface DirectoryUsers {
+  users: DirectoryUser[]
+  meta: { page: number; pages: number; count: number }
+}
+
 /** `GET /api/v1/me` */
 export interface Me {
   user: User
