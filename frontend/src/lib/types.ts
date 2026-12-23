@@ -50,3 +50,97 @@ export interface ApiErrorBody {
   error?: string
   errors?: string[]
 }
+
+export type TicketStatus = 'new' | 'open' | 'pending' | 'on_hold' | 'solved' | 'closed'
+export type TicketPriority = 'low' | 'normal' | 'high' | 'urgent'
+export type TicketChannel = 'web' | 'email' | 'phone' | 'chat'
+export type SlaState = 'ok' | 'due_soon' | 'breached' | 'met'
+
+export interface Person {
+  id: number
+  name: string
+  email?: string
+  avatar_color: string | null
+}
+
+export interface Sla {
+  first_response_due_at: string | null
+  resolution_due_at: string | null
+  state: SlaState
+}
+
+/** A ticket as staff see it in lists and `OrgChannel` messages. */
+export interface Ticket {
+  number: number
+  subject: string
+  status: TicketStatus
+  priority: TicketPriority
+  channel: TicketChannel
+  category: { id: number; name: string; color: string } | null
+  requester: Person
+  assignee: Person | null
+  team: { id: number; name: string } | null
+  tags: string[]
+  sla: Sla
+  created_at: string
+  updated_at: string
+  last_activity_at: string | null
+  csat_score: number | null
+  message_count: number
+}
+
+/** `GET /api/v1/tickets` */
+export interface TicketList {
+  tickets: Ticket[]
+  meta: { page: number; pages: number; count: number }
+}
+
+/** `POST /api/v1/tickets/bulk` */
+export interface BulkChanges {
+  status?: TicketStatus
+  priority?: TicketPriority
+  assignee_id?: number | null
+  team_id?: number | null
+  add_tags?: string[]
+  remove_tags?: string[]
+}
+
+export interface BulkResult {
+  updated: number
+  failed: { number: number; error: string }[]
+}
+
+export interface SavedView {
+  id: number
+  name: string
+  filters: Record<string, string | number | (string | number)[]>
+  shared: boolean
+  position: number
+  icon: string | null
+  user_id: number | null
+}
+
+export interface Team {
+  id: number
+  name: string
+  description: string | null
+  members: { id: number; name: string; avatar_color: string | null }[]
+}
+
+export interface Category {
+  id: number
+  name: string
+  color: string
+  position: number
+}
+
+export interface Tag {
+  id: number
+  name: string
+}
+
+/** `OrgChannel` messages (staff only). */
+export interface OrgMessage {
+  type: 'ticket.created' | 'ticket.updated'
+  ticket: Ticket
+}

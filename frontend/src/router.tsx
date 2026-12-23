@@ -9,6 +9,7 @@ import { RequireCustomer, RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
 import { DemoPage } from '@/features/demo/DemoPage'
+import { QueueRoute } from '@/features/tickets/QueueRoute'
 
 const customerOnly = (title: string) => (
   <RequireCustomer>
@@ -34,7 +35,7 @@ export const routes: RouteObject[] = [
         ),
         children: [
           { index: true, element: <Navigate to="tickets" replace /> },
-          { path: 'tickets', element: <Placeholder title="Tickets" /> },
+          { path: 'tickets', element: <QueueRoute /> },
           { path: 'tickets/:number', element: <Placeholder title="Ticket #:number" /> },
           { path: 'dashboard', element: <Placeholder title="Dashboard" /> },
           { path: 'kb', element: <Placeholder title="Knowledge base" /> },

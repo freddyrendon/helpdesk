@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { AppConfig } from '@/lib/types'
+import type { AppConfig, TicketList } from '@/lib/types'
 
 /** Default API handlers shared by every test. Feature tasks add theirs here. */
 export const handlers = [
@@ -7,4 +7,12 @@ export const handlers = [
     HttpResponse.json<AppConfig>({ ai_enabled: false, demo_enabled: true }),
   ),
   http.get('*/api/v1/me', () => HttpResponse.json({ error: 'unauthenticated' }, { status: 401 })),
+  http.get('*/api/v1/tickets', () =>
+    HttpResponse.json<TicketList>({ tickets: [], meta: { page: 1, pages: 1, count: 0 } }),
+  ),
+  http.get('*/api/v1/saved_views', () => HttpResponse.json({ saved_views: [] })),
+  http.get('*/api/v1/teams', () => HttpResponse.json({ teams: [] })),
+  http.get('*/api/v1/categories', () => HttpResponse.json({ categories: [] })),
+  http.get('*/api/v1/tags', () => HttpResponse.json({ tags: [] })),
+  http.get('*/api/v1/users', () => HttpResponse.json({ users: [] })),
 ]

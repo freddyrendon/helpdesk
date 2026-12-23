@@ -1,0 +1,243 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cable } from '@/lib/cable'
+import type { OrgMessage, Role, SavedView, Ticket } from '@/lib/types'
+import { meFor, ticketFor } from '@/test/fixtures'
+import { renderApp } from '@/test/render'
+import { server } from '@/test/server'
+
+vi.mock('@/lib/cable', () => ({ resetCable: vi.fn(), cable: { subscribe: vi.fn(() => () => {}) } }))
+
+const TICKETS = [ticketFor(1001), ticketFor(1002), ticketFor(1003)]
+let listRequests: URLSearchParams[] = []
+
+function setup({
+  role = 'agent' as Role,
+  tickets = TICKETS,
+  views = [] as SavedView[],
+  path = '/app/tickets',
+} = {}) {
+  server.use(
+    http.get('*/api/v1/me', () => HttpResponse.json(meFor(role))),
+    http.get('*/api/v1/saved_views', () => HttpResponse.json({ saved_views: views })),
+    http.get('*/api/v1/tickets', ({ request }) => {
+      const params = new URL(request.url).searchParams
+      if (params.get('per_page') !== '1') listRequests.push(params)
+      return HttpResponse.json({
+        tickets,
+        meta: { page: 1, pages: 1, count: tickets.length },
+      })
+    }),
+  )
+  return renderApp(path)
+}
+
+const row = (number: number) => screen.findByRole('row', { name: new RegExp(`#${number}`) })
+const lastRequest = () => listRequests[listRequests.length - 1]
+
+function push(type: OrgMessage['type'], ticket: Ticket) {
+  const calls = vi.mocked(cable.subscribe).mock.calls
+  const handler = calls[calls.length - 1][2] as (message: OrgMessage) => void
+  act(() => handler({ type, ticket }))
+}
+
+beforeEach(() => {
+  listRequests = []
+  vi.mocked(cable.subscribe).mockClear()
+})
+
+describe('ticket queue', () => {
+  it('lists tickets with their number, subject and requester', async () => {
+    setup()
+
+    const first = await row(1001)
+    expect(within(first).getByRole('link', { name: 'Ticket subject 1001' })).toHaveAttribute(
+      'href',
+      '/app/tickets/1001',
+    )
+    expect(within(first).getByText('Maria Lopez')).toBeInTheDocument()
+  })
+
+  it('writes a status filter to the URL and the query', async () => {
+    const { router } = setup()
+    await row(1001)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Status' }))
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Open' }))
+
+    expect(router.state.location.search).toBe('?status=open')
+    await waitFor(() => expect(lastRequest().get('status')).toBe('open'))
+  })
+
+  it('applies a saved view from the sidebar, with its count', async () => {
+    const view: SavedView = {
+      id: 12,
+      name: 'Urgent',
+      filters: { priority: ['urgent'] },
+      shared: true,
+      position: 0,
+      icon: null,
+      user_id: null,
+    }
+    const { router } = setup({ views: [view] })
+
+    const link = await screen.findByRole('link', { name: /Urgent/ })
+    await waitFor(() => expect(link).toHaveTextContent('3'))
+    await userEvent.click(link)
+
+    expect(router.state.location.search).toBe('?view=12')
+    await waitFor(() => expect(lastRequest().get('priority')).toBe('urgent'))
+  })
+
+  it.each([
+    [{ updated: 3, failed: [] }, 'Updated 3 tickets'],
+    [{ updated: 2, failed: [{ number: 1003, error: 'forbidden' }] }, 'Updated 2, 1 failed'],
+  ])('assigns the selection to me and reports %o', async (result, message) => {
+    let body: unknown
+    server.use(
+      http.post('*/api/v1/tickets/bulk', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json(result)
+      }),
+    )
+    setup()
+    await row(1001)
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select all tickets' }))
+    const bar = screen.getByRole('toolbar', { name: 'Bulk actions' })
+    await userEvent.click(within(bar).getByRole('button', { name: 'Assign to me' }))
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(body).toEqual({ numbers: [1001, 1002, 1003], changes: { assignee_id: 3 } })
+  })
+
+  it('moves with j and opens with Enter', async () => {
+    const { router } = setup()
+    await row(1001)
+
+    await userEvent.keyboard('j')
+    await userEvent.keyboard('{Enter}')
+
+    expect(router.state.location.pathname).toBe('/app/tickets/1002')
+  })
+
+  it('selects with x and assigns with a', async () => {
+    let body: unknown
+    server.use(
+      http.post('*/api/v1/tickets/bulk', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ updated: 1, failed: [] })
+      }),
+    )
+    setup()
+    await row(1001)
+
+    await userEvent.keyboard('jx')
+    expect(screen.getByRole('checkbox', { name: 'Select ticket #1002' })).toBeChecked()
+    await userEvent.keyboard('a')
+
+    expect(await screen.findByText('Updated 1 ticket')).toBeInTheDocument()
+    expect(body).toEqual({ numbers: [1002], changes: { assignee_id: 3 } })
+  })
+
+  it('focuses search with / and shows help with ?', async () => {
+    setup()
+    await row(1001)
+
+    await userEvent.keyboard('/')
+    const search = screen.getByRole('searchbox', { name: 'Search tickets' })
+    expect(search).toHaveFocus()
+    expect(search).toHaveValue('')
+    await userEvent.tab()
+    await userEvent.keyboard('?')
+
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeInTheDocument()
+  })
+
+  it('offers to clear filters when a view is empty', async () => {
+    const { router } = setup({ tickets: [], path: '/app/tickets?status=solved' })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
+
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('shows an error with a retry', async () => {
+    setup()
+    server.use(
+      http.get('*/api/v1/tickets', () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
+    )
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('patches updated tickets in place and holds new ones behind a pill', async () => {
+    setup()
+    await row(1001)
+    expect(cable.subscribe).toHaveBeenCalledWith('OrgChannel', {}, expect.any(Function))
+
+    push('ticket.updated', ticketFor(1002, { subject: 'Edited live' }))
+    expect(await screen.findByRole('link', { name: 'Edited live' })).toBeInTheDocument()
+
+    push('ticket.created', ticketFor(1004))
+    push('ticket.created', ticketFor(1005))
+    expect(screen.getByRole('button', { name: '2 new tickets' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Ticket subject 1004' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: '2 new tickets' }))
+    expect(screen.queryByRole('button', { name: '2 new tickets' })).not.toBeInTheDocument()
+  })
+
+  it('creates a ticket for a known requester with c', async () => {
+    let body: unknown
+    server.use(
+      http.post('*/api/v1/tickets', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ ticket: ticketFor(1009) }, { status: 201 })
+      }),
+    )
+    const { router } = setup()
+    await row(1001)
+
+    await userEvent.keyboard('c')
+    const dialog = screen.getByRole('dialog', { name: 'New ticket' })
+    await userEvent.selectOptions(
+      await within(dialog).findByRole('combobox', { name: 'Requester' }),
+      await within(dialog).findByRole('option', { name: /Maria Lopez/ }),
+    )
+    await userEvent.type(within(dialog).getByLabelText('Subject'), 'Printer on fire')
+    await userEvent.type(within(dialog).getByLabelText('Description'), 'Help')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create ticket' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/tickets/1009'))
+    expect(body).toMatchObject({ requester_id: 4, subject: 'Printer on fire', description: 'Help' })
+  })
+
+  it('saves the current filters as a view; only leads may share it', async () => {
+    let body: unknown
+    server.use(
+      http.post('*/api/v1/saved_views', async ({ request }) => {
+        body = await request.json()
+        return HttpResponse.json({ saved_view: { id: 5 } }, { status: 201 })
+      }),
+    )
+    setup({ path: '/app/tickets?status=open,pending' })
+    await row(1001)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save view' }))
+    const dialog = screen.getByRole('dialog', { name: 'Save view' })
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Mine')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(body).toEqual({
+        name: 'Mine',
+        shared: false,
+        filters: { status: ['open', 'pending'] },
+      }),
+    )
+  })
+})
