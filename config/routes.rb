@@ -51,6 +51,8 @@ Rails.application.routes.draw do
                           constraints: { number: /\d+/ } do
         get :events, on: :member
         resources :messages, controller: "ticket_messages", only: %i[index create]
+        post "ai/summary", to: "/api/v1/ai#summary"
+        post "ai/suggest_reply", to: "/api/v1/ai#suggest_reply"
       end
       resources :teams, :categories, :tags, :saved_views, :canned_responses, only: %i[index create update destroy]
       post "canned_responses/:id/render", to: "canned_responses#fill"
@@ -60,6 +62,7 @@ Rails.application.routes.draw do
       resources :outbound_emails, only: :index
       resources :audit_events, only: :index
       resource :analytics, controller: "analytics", only: :show
+      post "ai/triage", to: "ai#triage"
     end
   end
 end

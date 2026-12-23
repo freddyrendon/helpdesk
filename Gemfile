@@ -31,6 +31,9 @@ gem "pagy"
 # Database-backed Active Storage service (production)
 gem "active_storage_db"
 
+# Claude API, for the optional AI assist endpoints
+gem "anthropic", "~> 2.25"
+
 # OpenAPI docs
 gem "rswag-api"
 gem "rswag-ui"
