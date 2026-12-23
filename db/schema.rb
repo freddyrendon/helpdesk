@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000013) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000015) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -86,6 +86,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000013) do
     t.index ["organization_id"], name: "index_categories_on_organization_id"
   end
 
+  create_table "notifications", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "ticket_id", null: false
+    t.string "kind", null: false
+    t.datetime "read_at"
+    t.jsonb "data", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_notifications_on_organization_id"
+    t.index ["ticket_id"], name: "index_notifications_on_ticket_id"
+    t.index ["user_id", "read_at", "created_at"], name: "index_notifications_on_user_id_and_read_at_and_created_at"
+  end
+
   create_table "organizations", force: :cascade do |t|
     t.string "name", null: false
     t.string "slug", null: false
@@ -99,6 +113,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000013) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["slug"], name: "index_organizations_on_slug", unique: true
+  end
+
+  create_table "outbound_emails", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "to", null: false
+    t.string "subject", default: "", null: false
+    t.text "html_body"
+    t.text "text_body"
+    t.string "mailer_action"
+    t.datetime "created_at", null: false
+    t.index ["organization_id", "created_at"], name: "index_outbound_emails_on_organization_id_and_created_at"
   end
 
   create_table "saved_views", force: :cascade do |t|
@@ -259,6 +284,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000013) do
   add_foreign_key "canned_responses", "organizations", on_delete: :cascade
   add_foreign_key "canned_responses", "users", on_delete: :cascade
   add_foreign_key "categories", "organizations", on_delete: :cascade
+  add_foreign_key "notifications", "organizations", on_delete: :cascade
+  add_foreign_key "notifications", "tickets", on_delete: :cascade
+  add_foreign_key "notifications", "users", on_delete: :cascade
+  add_foreign_key "outbound_emails", "organizations", on_delete: :cascade
   add_foreign_key "saved_views", "organizations", on_delete: :cascade
   add_foreign_key "saved_views", "users", on_delete: :cascade
   add_foreign_key "sessions", "users", on_delete: :cascade

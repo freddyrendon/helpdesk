@@ -1,0 +1,7 @@
+Hi <%= @recipient.name %>,
+
+<%= @message.author.name %> replied to your request #<%= @ticket.number %> <%= @ticket.subject %>:
+
+<%= @message.body %>
+
+View the conversation and reply: <%= ticket_url %>

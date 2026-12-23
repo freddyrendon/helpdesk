@@ -1,0 +1,6 @@
+Hi <%= @recipient.name %>,
+
+Ticket #<%= @ticket.number %> <%= @ticket.subject %> is now assigned to you.
+Priority: <%= @ticket.priority %> - Requester: <%= @ticket.requester.name %>
+
+Open the ticket: <%= ticket_url %>

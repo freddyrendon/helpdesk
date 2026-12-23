@@ -5,6 +5,9 @@ Rails.application.routes.draw do
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check
 
+  # Mail sent in development, viewable in the browser.
+  mount LetterOpenerWeb::Engine, at: "/letter_opener" if Rails.env.development?
+
   # OpenAPI document and Swagger UI.
   mount Rswag::Api::Engine => "/api-docs"
   mount Rswag::Ui::Engine => "/api-docs"
@@ -34,6 +37,10 @@ Rails.application.routes.draw do
       end
       resources :teams, :categories, :tags, :saved_views, :canned_responses, only: %i[index create update destroy]
       post "canned_responses/:id/render", to: "canned_responses#fill"
+      resources :notifications, only: :index do
+        post :read, on: :collection
+      end
+      resources :outbound_emails, only: :index
     end
   end
 end

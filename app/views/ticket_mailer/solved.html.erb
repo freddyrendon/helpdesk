@@ -1,0 +1,4 @@
+<p>Hi <%= @recipient.name %>,</p>
+<p>Your request <strong>#<%= @ticket.number %> <%= @ticket.subject %></strong> has been solved.</p>
+<p>If it isn't fixed, just reply on the ticket and it will reopen.</p>
+<p><a href="<%= ticket_url %>">View the ticket</a></p>

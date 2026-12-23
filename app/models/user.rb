@@ -9,6 +9,7 @@ class User < ApplicationRecord
   has_many :sessions, dependent: :delete_all
   has_many :team_memberships, dependent: :delete_all
   has_many :teams, through: :team_memberships
+  has_many :notifications, dependent: :delete_all
 
   enum :role, ROLES.index_by(&:itself), default: "customer", validate: true
 

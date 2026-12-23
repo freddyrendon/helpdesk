@@ -9,6 +9,8 @@ class Organization < ApplicationRecord
   has_many :tags, dependent: :delete_all
   has_many :sla_policies, dependent: :delete_all
   has_many :automation_rules, dependent: :delete_all
+  has_many :outbound_emails, dependent: :delete_all
+  has_many :notifications, dependent: :delete_all
   has_many :users, dependent: :delete_all
 
   before_validation :assign_slug, on: :create

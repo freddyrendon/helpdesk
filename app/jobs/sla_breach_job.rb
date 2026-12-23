@@ -1,7 +1,7 @@
 # Runs every 5 minutes (config/recurring.yml). Records one sla_breached event per
 # ticket per missed target ("first_response" or "resolution") and announces it as
-# "sla.breached" for notifications. A unique index makes the event idempotent even
-# if runs overlap.
+# "sla.breached" (payload ticket:, kind:, event:) for notifications. A unique
+# index makes the event idempotent even if runs overlap.
 class SlaBreachJob < ApplicationJob
   queue_as :default
 
@@ -25,8 +25,8 @@ class SlaBreachJob < ApplicationJob
     end
 
     def record(ticket, kind)
-      TicketEvent.create!(ticket: ticket, action: "sla_breached", data: { kind: kind })
-      ActiveSupport::Notifications.instrument("sla.breached", ticket: ticket, kind: kind)
+      event = TicketEvent.create!(ticket: ticket, action: "sla_breached", data: { kind: kind })
+      ActiveSupport::Notifications.instrument("sla.breached", ticket: ticket, kind: kind, event: event)
     rescue ActiveRecord::RecordNotUnique
       nil # an overlapping run recorded it first
     end

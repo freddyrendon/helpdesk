@@ -1,0 +1,4 @@
+<p>Hi <%= @recipient.name %>,</p>
+<p><%= @message.author.name %> replied to your request <strong>#<%= @ticket.number %> <%= @ticket.subject %></strong>:</p>
+<blockquote style="border-left: 3px solid #cbd5e1; margin: 0; padding-left: 12px;"><%= simple_format(@message.body) %></blockquote>
+<p><a href="<%= ticket_url %>">View the conversation and reply</a></p>
