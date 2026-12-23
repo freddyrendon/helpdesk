@@ -32,3 +32,7 @@ local:
 #   service: Mirror
 #   primary: local
 #   mirrors: [ amazon, google, microsoft ]
+
+# Production: files live in Postgres, so they survive redeploys without a bucket.
+db:
+  service: DB

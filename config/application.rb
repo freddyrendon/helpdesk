@@ -41,6 +41,15 @@ module Helpdesk
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # Ticket attachments must only be reachable through Api::V1::AttachmentsController,
+    # which checks ticket access. Active Storage's blob, disk and direct upload routes
+    # would serve or accept files without a session, so none are drawn. The :db
+    # service's engine (ActiveStorageDB::Engine) is likewise never mounted.
+    config.active_storage.draw_routes = false
+    # Files are stored and sent as uploaded: no variants, previews or analysis.
+    config.active_storage.variant_processor = :disabled
+    config.active_storage.analyzers = []
+
     # The SPA authenticates with cookie sessions, which API-only mode leaves out.
     config.session_store :cookie_store, key: "_helpdesk_session",
                          httponly: true, same_site: :lax, secure: Rails.env.production?

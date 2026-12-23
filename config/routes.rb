@@ -12,6 +12,7 @@ Rails.application.routes.draw do
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resource :session, only: %i[create destroy]
+      resources :attachments, only: :show
       post "registrations", to: "registrations#create"
       post "portal/:org_slug/registrations", to: "registrations#create_customer"
       get "me", to: "me#show"

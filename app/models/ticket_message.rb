@@ -1,4 +1,19 @@
 class TicketMessage < ApplicationRecord
+  MAX_ATTACHMENTS = 5
+  MAX_ATTACHMENT_SIZE = 5.megabytes
+  # Images a browser can show without running anything, so no SVG.
+  IMAGE_TYPES = %w[image/png image/jpeg image/gif image/webp image/bmp image/tiff image/heic image/heif image/avif].freeze
+  INLINE_TYPES = [ *IMAGE_TYPES, "application/pdf" ].freeze
+  # pdf, txt, csv, log, zip, docx, xlsx
+  ALLOWED_TYPES = [
+    *INLINE_TYPES,
+    "text/plain", "text/csv", "text/x-log", "application/zip",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  ].freeze
+
+  has_many_attached :attachments
+
   belongs_to :ticket
   belongs_to :author, class_name: "User"
 
@@ -8,6 +23,7 @@ class TicketMessage < ApplicationRecord
   validates :body, presence: true
   validate :author_belongs_to_the_tickets_organization
   validate :customers_cannot_write_notes
+  validate :attachments_within_limits, if: -> { attachment_changes.key?("attachments") }
 
   after_create :count_message
   after_destroy :uncount_message
@@ -24,6 +40,26 @@ class TicketMessage < ApplicationRecord
 
     def customers_cannot_write_notes
       errors.add(:internal, "notes are for staff only") if internal? && author && !author.staff?
+    end
+
+    # Content types are the ones Active Storage detected from the file's bytes and
+    # name, not only what the client claimed.
+    def attachments_within_limits
+      blobs = attachments.map(&:blob)
+      blobs.each { |blob| normalize_csv_type(blob) }
+
+      errors.add(:base, "At most #{MAX_ATTACHMENTS} attachments") if blobs.size > MAX_ATTACHMENTS
+      if blobs.any? { |blob| blob.byte_size > MAX_ATTACHMENT_SIZE }
+        errors.add(:base, "Attachments must be 5 MB or smaller")
+      end
+      errors.add(:base, "File type not allowed") unless blobs.all? { |blob| ALLOWED_TYPES.include?(blob.content_type) }
+    end
+
+    # Windows browsers label .csv files as Excel, and detection keeps that label.
+    def normalize_csv_type(blob)
+      return unless blob.content_type == "application/vnd.ms-excel" && blob.filename.extension.casecmp?("csv")
+
+      blob.content_type = "text/csv"
     end
 
     def count_message

@@ -83,12 +83,12 @@ class TicketUpdater
   # A public reply or internal note. A customer's reply reopens a pending or
   # solved ticket; the first public staff reply stamps first_responded_at and
   # moves a new ticket to open. Staff may pass `status` to set it in the same
-  # change ("send and solve"). Attachment storage arrives with that feature.
+  # change ("send and solve"). TicketMessage validates the attachments.
   def add_message(body:, internal: false, attachments: [], status: nil)
     Ticket.transaction do
       ticket.lock!
       message = ticket.messages.new(author: actor, body: body, internal: internal)
-      message.attachments = attachments if attachments.present? && message.respond_to?(:attachments=)
+      message.attachments = attachments if attachments.present?
       message.save!
 
       events = [ record(message.internal? ? "noted" : "commented", message_id: message.id) ]
