@@ -1,0 +1,6 @@
+Hi <%= @recipient.name %>,
+
+A new ticket arrived for <%= @ticket.team.name %> and nobody has it yet:
+#<%= @ticket.number %> <%= @ticket.subject %> from <%= @ticket.requester.name %> (<%= @ticket.priority %> priority)
+
+Open the ticket: <%= ticket_url %>

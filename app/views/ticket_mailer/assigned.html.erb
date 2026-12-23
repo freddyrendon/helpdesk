@@ -1,0 +1,4 @@
+<p>Hi <%= @recipient.name %>,</p>
+<p>Ticket <strong>#<%= @ticket.number %> <%= @ticket.subject %></strong> is now assigned to you.</p>
+<p>Priority: <%= @ticket.priority %> &middot; Requester: <%= @ticket.requester.name %></p>
+<p><a href="<%= ticket_url %>">Open the ticket</a></p>

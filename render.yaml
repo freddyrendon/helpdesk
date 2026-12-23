@@ -1,0 +1,32 @@
+# Render Blueprint: one free web service built from the Dockerfile, backed by a
+# Neon Postgres database. Step by step: DEPLOY.md.
+services:
+  - type: web
+    name: helpdesk
+    runtime: docker
+    plan: free
+    branch: main
+    healthCheckPath: /up
+    envVars:
+      # Neon's direct (not "-pooler") connection string.
+      - key: DATABASE_URL
+        sync: false
+      # The contents of config/master.key.
+      - key: RAILS_MASTER_KEY
+        sync: false
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      # The service's public host name, e.g. helpdesk-ab12.onrender.com.
+      - key: APP_HOST
+        sync: false
+      # Sized for Neon's free 0.5 GB: 80 sandboxes of about 4 MB, plus at most
+      # 100 MB of uploads across all of them (20 MB each).
+      # No new workspaces on the public demo: only sandboxes have storage budgets.
+      - key: ALLOW_SIGNUPS
+        value: "false"
+      - key: DEMO_MAX_SANDBOXES
+        value: "80"
+      - key: DEMO_SANDBOX_ATTACHMENT_BYTES
+        value: "20971520"
+      - key: DEMO_ATTACHMENT_BYTES
+        value: "104857600"

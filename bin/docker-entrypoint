@@ -1,0 +1,10 @@
+#!/bin/bash -e
+
+# Starting the web server: bring the database up to date and build the demo
+# template if there is none (a new database gets it from db:prepare's seeds).
+if [ "$*" == "bundle exec puma -C config/puma.rb" ]; then
+  ./bin/rails db:prepare
+  ./bin/rails demo:rebuild_if_missing
+fi
+
+exec "${@}"

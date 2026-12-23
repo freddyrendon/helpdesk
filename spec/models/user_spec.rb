@@ -1,71 +1,48 @@
-require 'rails_helper'
+require "rails_helper"
 
-RSpec.describe User, type: :model do 
-  describe "validations" do
-    it { should validate_presence_of(:name) }
-    it { should validate_presence_of(:email) }
-    it { should validate_uniqueness_of(:email) }
-    it { should allow_value("user@example.com").for(:email) }
-    it { should_not allow_value("invalid_email").for(:email) }
-    it { should validate_presence_of(:password_digest) }
-    it { should validate_inclusion_of(:role).in_array(%w[user admin]) }
-  end
-  describe 'associations' do
-    it { should have_many(:tickets).dependent(:destroy) }
+RSpec.describe User do
+  it "knows staff from customers" do
+    staff = described_class.roles.keys.select { |role| build(:user, role: role).staff? }
+    seniors = described_class.roles.keys.select { |role| build(:user, role: role).lead_or_admin? }
+
+    expect(described_class.roles.keys).to eq(%w[customer agent lead admin])
+    expect(staff).to eq(%w[agent lead admin])
+    expect(seniors).to eq(%w[lead admin])
   end
 
-  describe '#admin?' do
-    let(:user) { FactoryBot.create(:user, role: 'user') }
-    let(:admin) { FactoryBot.create(:user, role: 'admin') }
+  it "has a globally unique, case-insensitive email enforced by the database" do
+    create(:user, email: "sam@example.com")
+    duplicate = build(:user, email: "other@example.com")
+    duplicate.save!
 
-    it 'returns true if user is an admin' do
-      expect(admin.admin?).to be true
-    end
-
-    it 'returns false if user is not an admin' do
-      expect(user.admin?).to be false
-    end
+    expect { duplicate.update_column(:email, "SAM@example.com") }.to raise_error(ActiveRecord::RecordNotUnique)
   end
 
-  describe 'password encryption' do
-    let(:user) { FactoryBot.create(:user, password: 'password123') }
-
-    it 'encrypts the password' do
-      expect(user.password_digest).not_to eq('password123')
-    end
-
-    it 'authenticates with correct password' do
-      expect(user.is_password?('password123')).to be true
-    end
-
-    it 'does not authenticate with incorrect password' do
-      expect(user.is_password?('incorrect_password')).to be false
-    end
+  it "gets an avatar colour" do
+    expect(create(:user).avatar_color).to match(/\A#\h{6}\z/)
   end
 
-  describe 'session token' do
-    let(:user) { FactoryBot.create(:user) }
+  describe "emails in a demo sandbox" do
+    let(:sandbox) { create(:organization, sandbox: true, slug: "acme-0a1b2c") }
 
-    it 'ensures session token is generated on initialization' do
-      expect(user.session_token).not_to be_nil
+    it "carry the sandbox's suffix, so real addresses stay free" do
+      user = create(:user, organization: sandbox, email: "Real.Person@Example.com")
+
+      expect(user.email).to eq("real.person+sb0a1b2c@example.com")
+      expect(create(:user, email: "real.person@example.com")).to be_persisted
     end
 
-    it 'resets session token' do
-      old_session_token = user.session_token
-      user.reset_session_token!
-      expect(user.session_token).not_to eq(old_session_token)
-    end
-  end
+    it "keep the suffix when changed, without doubling it" do
+      user = create(:user, organization: sandbox, email: "a@example.com")
+      user.update!(email: "b@example.com")
+      expect(user.reload.email).to eq("b+sb0a1b2c@example.com")
 
-  describe '.find_by_credentials' do
-    let!(:user) { FactoryBot.create(:user, email: 'user@example.com', password: 'password123') }
-
-    it 'returns user when given valid credentials' do
-      expect(User.find_by_credentials('user@example.com', 'password123')).to eq(user)
+      user.update!(email: "c+sb0a1b2c@example.com")
+      expect(user.reload.email).to eq("c+sb0a1b2c@example.com")
     end
 
-    it 'returns nil when given invalid credentials' do
-      expect(User.find_by_credentials('user@example.com', 'incorrect_password')).to be_nil
+    it "are left alone outside sandboxes" do
+      expect(create(:user, email: "x@example.com").email).to eq("x@example.com")
     end
   end
 end
