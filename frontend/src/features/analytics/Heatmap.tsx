@@ -30,7 +30,10 @@ export function Heatmap({ cells = [], timeZone, state }: Props) {
       empty={!cells.length && 'No tickets in this range'}
       table={{
         columns: ['Day', 'Hour', 'Tickets'],
-        rows: sorted.map((cell) => [DAYS[cell.dow], clock(cell.hour), cell.count]),
+        rows: sorted.map((cell) => ({
+          key: `${cell.dow}-${cell.hour}`,
+          cells: [DAYS[cell.dow], clock(cell.hour), cell.count],
+        })),
       }}
       className="lg:col-span-2"
     >

@@ -17,7 +17,7 @@ export function BacklogChart({ backlog = [], state }: Props) {
       description="Unsolved right now, whatever the date range"
       state={state}
       empty={items.every((item) => !item.value) && 'Nothing in the backlog'}
-      table={{ columns: ['Status', 'Tickets'], rows: items.map((item) => [item.name, item.value]) }}
+      table={{ columns: ['Status', 'Tickets'], rows: items.map((item) => ({ key: item.name, cells: [item.name, item.value] })) }}
     >
       <BarList items={items} />
     </ChartCard>

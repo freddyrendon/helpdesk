@@ -12,16 +12,21 @@ type Day = AnalyticsReport['series']['daily'][number]
 
 export function VolumeChart({ daily = [], state }: { daily?: Day[]; state: CardState }) {
   const tick = { fill: 'var(--muted-foreground)', fontSize: 12 }
+  const spansYears = daily.length > 0 && daily[0].date.slice(0, 4) !== daily.at(-1)!.date.slice(0, 4)
+  const day = (date: string) => shortDay(date, spansYears)
 
   return (
     <ChartCard
       title="Created and solved"
       description="Tickets per day"
       state={state}
-      empty={daily.every((day) => !day.created && !day.solved) && 'No tickets in this range'}
+      empty={daily.every(({ created, solved }) => !created && !solved) && 'No tickets in this range'}
       table={{
         columns: ['Date', 'Created', 'Solved'],
-        rows: daily.map((day) => [shortDay(day.date), day.created, day.solved]),
+        rows: daily.map(({ date, created, solved }) => ({
+          key: date,
+          cells: [day(date), created, solved],
+        })),
       }}
       className="lg:col-span-2"
     >
@@ -44,14 +49,14 @@ export function VolumeChart({ daily = [], state }: { daily?: Day[]; state: CardS
             <CartesianGrid vertical={false} stroke="var(--viz-grid)" />
             <XAxis
               dataKey="date"
-              tickFormatter={shortDay}
+              tickFormatter={day}
               tick={tick}
               tickLine={false}
               stroke="var(--viz-grid)"
               minTickGap={24}
             />
             <YAxis allowDecimals={false} tick={tick} tickLine={false} axisLine={false} />
-            <Tooltip content={<Readout />} cursor={{ stroke: 'var(--muted-foreground)' }} />
+            <Tooltip content={<Readout formatDay={day} />} cursor={{ stroke: 'var(--muted-foreground)' }} />
             {SERIES.map((series) => (
               <Line
                 key={series.key}
@@ -75,14 +80,21 @@ const LineKey = ({ color }: { color: string }) => (
   <span aria-hidden className="inline-block h-0.5 w-3" style={{ backgroundColor: color }} />
 )
 
+interface ReadoutProps {
+  /** Both filled in by the chart's tooltip. */
+  active?: boolean
+  payload?: readonly { payload: Day }[]
+  formatDay: (date: string) => string
+}
+
 /** Both series at the day under the pointer or keyboard cursor. */
-function Readout({ active, payload }: { active?: boolean; payload?: readonly { payload: Day }[] }) {
+function Readout({ active, payload, formatDay }: ReadoutProps) {
   const day = payload?.[0]?.payload
   if (!active || !day) return null
 
   return (
     <div className="rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
-      <p className="text-muted-foreground">{shortDay(day.date)}</p>
+      <p className="text-muted-foreground">{formatDay(day.date)}</p>
       {SERIES.map((series) => (
         <p key={series.key} className="flex items-center gap-1.5">
           <LineKey color={series.color} />

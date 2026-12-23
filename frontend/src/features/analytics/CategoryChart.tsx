@@ -16,7 +16,7 @@ export function CategoryChart({ categories = [], state }: Props) {
       empty={!categories.length && 'No tickets in this range'}
       table={{
         columns: ['Category', 'Tickets'],
-        rows: categories.map((row) => [row.category, row.count]),
+        rows: categories.map((row) => ({ key: row.category, cells: [row.category, row.count] })),
       }}
     >
       <BarList items={categories.map((row) => ({ name: row.category, value: row.count }))} />

@@ -9,8 +9,8 @@ export type CardState = 'loading' | 'error' | 'ready'
 
 export interface DataTable {
   columns: string[]
-  /** The first cell names the row. */
-  rows: (string | number)[][]
+  /** `key` identifies the row; its label may repeat. */
+  rows: { key: string; cells: (string | number)[] }[]
 }
 
 interface ChartCardProps {
@@ -79,8 +79,8 @@ export function ChartCard(props: ChartCardProps) {
             </TableHeader>
             <TableBody>
               {table.rows.map((row) => (
-                <TableRow key={row.slice(0, -1).join('|')}>
-                  {row.map((cell, index) => (
+                <TableRow key={row.key}>
+                  {row.cells.map((cell, index) => (
                     <TableCell key={table.columns[index]}>{cell}</TableCell>
                   ))}
                 </TableRow>

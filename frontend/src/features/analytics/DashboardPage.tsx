@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { NativeSelect } from '@/components/NativeSelect'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -70,6 +70,15 @@ export function DashboardPage() {
             Try again
           </Button>
         </div>
+      )}
+
+      {query.isRefetchError && (
+        <p role="status" className="flex items-center gap-1 text-sm text-muted-foreground">
+          <span>Couldn’t refresh —</span>
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void query.refetch()}>
+            Retry
+          </Button>
+        </p>
       )}
 
       {/* While a new range loads, the old figures stay, dimmed. */}
@@ -149,19 +158,36 @@ function CustomRange({ initial, onApply }: CustomRangeProps) {
 }
 
 function TeamFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const { data: teams = [] } = useTeams()
+  const { data: teams, isError, refetch } = useTeams()
+  const id = useId()
 
   return (
-    <label className="flex items-center gap-1.5 text-sm">
-      Team
-      <NativeSelect value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">All teams</option>
-        {teams.map((team) => (
+    <div className="flex items-center gap-1.5 text-sm">
+      <label htmlFor={id}>Team</label>
+      {/* One select throughout, so it is not swapped out under the reader. */}
+      <NativeSelect
+        id={id}
+        value={teams ? value : ''}
+        disabled={!teams}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">
+          {teams ? 'All teams' : isError ? 'Teams unavailable' : 'Loading teams…'}
+        </option>
+        {teams?.map((team) => (
           <option key={team.id} value={team.id}>
             {team.name}
           </option>
         ))}
       </NativeSelect>
-    </label>
+      {!teams && isError && (
+        <span className="flex items-center gap-1">
+          —
+          <Button variant="link" size="sm" className="h-auto p-0" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        </span>
+      )}
+    </div>
   )
 }

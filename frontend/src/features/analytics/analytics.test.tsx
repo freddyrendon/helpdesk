@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -62,9 +62,11 @@ const FULL = analyticsReport({
 
 let requests: URLSearchParams[] = []
 
-function setup(role: Role = 'admin', report = FULL) {
+function setup(role: Role = 'admin', report = FULL, timeZone = 'America/Chicago') {
+  const me = meFor(role)
+  me.organization.time_zone = timeZone
   server.use(
-    http.get('*/api/v1/me', () => HttpResponse.json(meFor(role))),
+    http.get('*/api/v1/me', () => HttpResponse.json(me)),
     http.get('*/api/v1/teams', () =>
       HttpResponse.json({ teams: [{ id: 5, name: 'Billing team', description: null, members: [] }] }),
     ),
@@ -85,7 +87,8 @@ const loaded = () => screen.findByText('1,284')
 beforeEach(() => {
   requests = []
   // jsdom lays nothing out; give the chart container a size to draw into.
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 240))
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600)
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(240)
   // 03:00 UTC on the 22nd is still the 21st in Chicago, the organization's zone.
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-22T03:00:00Z'))
@@ -270,4 +273,103 @@ describe('dashboard', () => {
     await loaded()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
+
+  it('survives a zone name the browser does not know, warning once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const zone = 'Central Time (US & Canada)'
+    setup('admin', FULL, zone)
+    await loaded()
+    await userEvent.click(screen.getByRole('button', { name: '7 days' }))
+    await waitFor(() => expect(requests).toHaveLength(2))
+
+    expect(params()).toHaveProperty('from')
+    expect(card('Busiest hours')).toHaveTextContent(`${zone} time`)
+    // The charting library warns through the console too.
+    const zoneWarnings = warn.mock.calls.filter(([message]) => String(message).includes(zone))
+    expect(zoneWarnings).toHaveLength(1)
+  })
+
+  it('names the year when the days span two, keeping same-named days apart', async () => {
+    const error = vi.spyOn(console, 'error')
+    setup(
+      'admin',
+      analyticsReport({
+        ...FULL,
+        series: {
+          daily: [
+            { date: '2025-12-21', created: 3, solved: 1 },
+            { date: '2026-12-21', created: 3, solved: 1 },
+          ],
+        },
+      }),
+    )
+    await loaded()
+
+    const region = card('Created and solved')
+    await userEvent.click(within(region).getByRole('button', { name: /Show table/ }))
+    const rows = within(within(region).getByRole('table')).getAllByRole('row').slice(1)
+
+    expect(rows.map((row) => row.textContent)).toEqual(['Dec 21, 202531', 'Dec 21, 202631'])
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('keeps the figures when a background refresh fails, and can retry it', async () => {
+    const { client } = setup()
+    await loaded()
+    server.use(http.get('*/api/v1/analytics', () => HttpResponse.json({}, { status: 500 }), { once: true }))
+
+    await act(() => client.refetchQueries({ queryKey: ['analytics'] }))
+
+    expect(await screen.findByText('Couldn’t refresh —')).toBeInTheDocument()
+    expect(tile('Created')).toHaveTextContent('1,284')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    await waitFor(() => expect(screen.queryByText('Couldn’t refresh —')).not.toBeInTheDocument())
+  })
+
+  it('shows the team filter loading, then failed, and can retry it', async () => {
+    const held = gate()
+    setup()
+    server.use(
+      http.get(
+        '*/api/v1/teams',
+        async () => {
+          await held.opened
+          return HttpResponse.json({}, { status: 500 })
+        },
+        { once: true },
+      ),
+    )
+    const select = await screen.findByRole('combobox', { name: 'Team' })
+    expect(select).toBeDisabled()
+    expect(select).toHaveDisplayValue('Loading teams…')
+
+    held.open()
+    await waitFor(() => expect(select).toHaveDisplayValue('Teams unavailable'))
+    expect(select).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    await screen.findByRole('option', { name: 'Billing team' })
+    expect(select).toBeEnabled()
+  })
+
+  it('steps through the days of the volume chart by keyboard', async () => {
+    setup()
+    await loaded()
+    const region = card('Created and solved')
+    const chart = within(region).getByRole('application')
+    const readout = () => region.querySelector('.recharts-tooltip-wrapper')
+
+    act(() => chart.focus())
+    await waitFor(() => expect(readout()).toHaveTextContent('Dec 203Created1Solved'))
+
+    await userEvent.keyboard('{ArrowRight}')
+    await waitFor(() => expect(readout()).toHaveTextContent('Dec 215Created4Solved'))
+
+    await userEvent.keyboard('{ArrowLeft}')
+    await waitFor(() => expect(readout()).toHaveTextContent('Dec 203Created1Solved'))
+  })
+
 })
