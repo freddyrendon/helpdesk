@@ -1,25 +1,25 @@
-import { render, screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { routes } from './router'
+import { meFor } from '@/test/fixtures'
+import { renderApp } from '@/test/render'
+import { server } from '@/test/server'
 
+/** Renders `path` signed in as whoever may see it. */
 function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] })
-  render(
-    <TooltipProvider>
-      <RouterProvider router={router} />
-    </TooltipProvider>,
+  const customerPage = /^\/o\/[^/]+\/tickets/.test(path)
+  server.use(
+    http.get('*/api/v1/me', () => HttpResponse.json(meFor(customerPage ? 'customer' : 'admin'))),
   )
-  return router
+  return renderApp(path.replace(/^\/o\/acme(?=\/|$)/, '/o/acme-cloud')).router
 }
 
 describe('router', () => {
   it.each([
     ['/login', 'Log in'],
     ['/signup', 'Sign up'],
-    ['/demo', 'Demo'],
+    ['/demo', 'Every side of a support desk, one click away'],
     ['/app/tickets', 'Tickets'],
     ['/app/tickets/1001', 'Ticket #1001'],
     ['/app/dashboard', 'Dashboard'],
@@ -33,26 +33,26 @@ describe('router', () => {
     ['/o/acme/kb', 'Knowledge base'],
     ['/o/acme/kb/reset-password', 'Article'],
     ['/nope', 'Page not found'],
-  ])('renders %s', (path, heading) => {
+  ])('renders %s', async (path, heading) => {
     renderAt(path)
 
-    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
   })
 
   it.each([
     ['/', '/demo'],
     ['/app', '/app/tickets'],
     ['/app/admin', '/app/admin/organization'],
-  ])('redirects %s to %s', (from, to) => {
+  ])('redirects %s to %s', async (from, to) => {
     const router = renderAt(from)
 
-    expect(router.state.location.pathname).toBe(to)
+    await waitFor(() => expect(router.state.location.pathname).toBe(to))
   })
 
-  it('wraps staff pages in the app shell', () => {
+  it('wraps staff pages in the app shell', async () => {
     renderAt('/app/tickets')
 
-    const nav = screen.getByRole('navigation', { name: 'Main' })
+    const nav = await screen.findByRole('navigation', { name: 'Main' })
     for (const name of ['Tickets', 'Dashboard', 'Knowledge base', 'Admin']) {
       expect(nav).toContainElement(screen.getByRole('link', { name }))
     }
@@ -68,7 +68,7 @@ describe('router', () => {
   it('opens the navigation drawer on small screens', async () => {
     renderAt('/app/tickets')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Open navigation' }))
 
     expect(screen.getByRole('dialog', { name: 'Navigation' })).toBeInTheDocument()
   })
@@ -76,7 +76,7 @@ describe('router', () => {
   it('switches theme from the header', async () => {
     renderAt('/app/tickets')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Change theme' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Change theme' }))
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Dark' }))
 
     expect(window.localStorage.getItem('theme')).toBe('dark')

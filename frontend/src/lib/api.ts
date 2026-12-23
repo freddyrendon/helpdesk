@@ -35,7 +35,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     headers,
     credentials: 'include',
   })
-  const body = await parseBody(response)
+  const { body, isJson } = await parseBody(response)
 
   if (!response.ok) {
     if (response.status === 401 && (body as ApiErrorBody | undefined)?.error === 'session_expired') {
@@ -44,17 +44,20 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     throw new ApiError(response.status, body)
   }
 
+  // A 2xx that is not JSON (say, the SPA's own HTML) is not an answer from the API.
+  if (!isJson && response.status !== 204) throw new ApiError(response.status, body)
+
   return body as T
 }
 
-/** JSON when the response is JSON, raw text otherwise, undefined when empty. */
-async function parseBody(response: Response): Promise<unknown> {
+/** Parsed when the body is JSON, raw text otherwise, undefined when empty. */
+async function parseBody(response: Response): Promise<{ body: unknown; isJson: boolean }> {
   const text = await response.text()
-  if (!text) return undefined
+  if (!text) return { body: undefined, isJson: false }
   try {
-    return JSON.parse(text)
+    return { body: JSON.parse(text), isJson: true }
   } catch {
-    return text
+    return { body: text, isJson: false }
   }
 }
 

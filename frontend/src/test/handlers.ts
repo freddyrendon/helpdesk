@@ -6,4 +6,5 @@ export const handlers = [
   http.get('*/api/v1/config', () =>
     HttpResponse.json<AppConfig>({ ai_enabled: false, demo_enabled: true }),
   ),
+  http.get('*/api/v1/me', () => HttpResponse.json({ error: 'unauthenticated' }, { status: 401 })),
 ]

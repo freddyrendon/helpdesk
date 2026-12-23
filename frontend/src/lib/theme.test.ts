@@ -66,4 +66,20 @@ describe('useTheme', () => {
     act(() => setSystemDark(true))
     expect(isDark()).toBe(true)
   })
+
+  it('still switches when storage is blocked', () => {
+    stubSystemTheme(false)
+    const blocked = () => {
+      throw new DOMException('blocked', 'SecurityError')
+    }
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked)
+    const { result } = renderHook(() => useTheme())
+    expect(result.current.theme).toBe('system')
+
+    act(() => result.current.setTheme('dark'))
+
+    expect(result.current.theme).toBe('dark')
+    expect(isDark()).toBe(true)
+  })
 })

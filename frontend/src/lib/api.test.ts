@@ -86,6 +86,21 @@ describe('api', () => {
     await expect(api('/session', { method: 'DELETE' })).resolves.toBeUndefined()
   })
 
+  it('rejects a successful response that is not JSON', async () => {
+    mockFetch(new Response('<!doctype html><title>SPA</title>', { status: 200 }))
+
+    const error = await api('/me').catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({ status: 200 })
+  })
+
+  it('rejects an empty 200', async () => {
+    mockFetch(new Response('', { status: 200 }))
+
+    await expect(api('/me')).rejects.toBeInstanceOf(ApiError)
+  })
+
   it('serialises the json option', async () => {
     const fetchMock = mockFetch(json({}))
 

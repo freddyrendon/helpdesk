@@ -6,8 +6,19 @@ const STORAGE_KEY = 'theme'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 const listeners = new Set<() => void>()
 
+/** The choice when storage refuses to hold it (blocked or full). */
+let unsaved: Theme | null = null
+
+function readStored(): string | null {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
 function readTheme(): Theme {
-  const stored = window.localStorage.getItem(STORAGE_KEY)
+  const stored = unsaved ?? readStored()
   return stored === 'light' || stored === 'dark' ? stored : 'system'
 }
 
@@ -18,7 +29,12 @@ function applyTheme() {
 }
 
 function setTheme(theme: Theme) {
-  window.localStorage.setItem(STORAGE_KEY, theme)
+  try {
+    window.localStorage.setItem(STORAGE_KEY, theme)
+    unsaved = null
+  } catch {
+    unsaved = theme
+  }
   applyTheme()
   listeners.forEach((listener) => listener())
 }

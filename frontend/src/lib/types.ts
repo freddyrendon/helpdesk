@@ -18,6 +18,8 @@ export interface Organization {
   slug: string
   brand_color: string | null
   time_zone: string
+  /** A visitor's private demo copy, where the persona can be switched. */
+  sandbox: boolean
 }
 
 /** Booleans derived server-side from the role matrix. */

@@ -2,37 +2,60 @@ import { Navigate, type RouteObject } from 'react-router'
 import { AppShell } from '@/components/AppShell'
 import { Placeholder } from '@/components/Placeholder'
 import { PortalShell } from '@/components/PortalShell'
+import { RoleSwitcher } from '@/components/RoleSwitcher'
+import { RootLayout } from '@/components/RootLayout'
+import { RouteErrorPage } from '@/components/RouteErrorPage'
+import { RequireCustomer, RequireStaff } from '@/features/auth/guards'
+import { LoginPage } from '@/features/auth/LoginPage'
+import { SignupPage } from '@/features/auth/SignupPage'
+import { DemoPage } from '@/features/demo/DemoPage'
+
+const customerOnly = (title: string) => (
+  <RequireCustomer>
+    <Placeholder title={title} />
+  </RequireCustomer>
+)
 
 export const routes: RouteObject[] = [
-  { path: '/', element: <Navigate to="/demo" replace /> },
-  { path: '/login', element: <Placeholder title="Log in" /> },
-  { path: '/signup', element: <Placeholder title="Sign up" /> },
-  { path: '/demo', element: <Placeholder title="Demo" /> },
   {
-    path: '/app',
-    element: <AppShell />,
+    element: <RootLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
-      { index: true, element: <Navigate to="tickets" replace /> },
-      { path: 'tickets', element: <Placeholder title="Tickets" /> },
-      { path: 'tickets/:number', element: <Placeholder title="Ticket #:number" /> },
-      { path: 'dashboard', element: <Placeholder title="Dashboard" /> },
-      { path: 'kb', element: <Placeholder title="Knowledge base" /> },
-      { path: 'kb/:id', element: <Placeholder title="Article" /> },
-      { path: 'admin', element: <Navigate to="organization" replace /> },
-      { path: 'admin/:section', element: <Placeholder title="Admin: :section" /> },
-      { path: 'notifications', element: <Placeholder title="Notifications" /> },
+      { path: '/', element: <Navigate to="/demo" replace /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/signup', element: <SignupPage /> },
+      { path: '/demo', element: <DemoPage /> },
+      {
+        path: '/app',
+        element: (
+          <RequireStaff>
+            <AppShell roleSwitcher={<RoleSwitcher />} />
+          </RequireStaff>
+        ),
+        children: [
+          { index: true, element: <Navigate to="tickets" replace /> },
+          { path: 'tickets', element: <Placeholder title="Tickets" /> },
+          { path: 'tickets/:number', element: <Placeholder title="Ticket #:number" /> },
+          { path: 'dashboard', element: <Placeholder title="Dashboard" /> },
+          { path: 'kb', element: <Placeholder title="Knowledge base" /> },
+          { path: 'kb/:id', element: <Placeholder title="Article" /> },
+          { path: 'admin', element: <Navigate to="organization" replace /> },
+          { path: 'admin/:section', element: <Placeholder title="Admin: :section" /> },
+          { path: 'notifications', element: <Placeholder title="Notifications" /> },
+        ],
+      },
+      {
+        path: '/o/:slug',
+        element: <PortalShell />,
+        children: [
+          { index: true, element: <Placeholder title="Help center" /> },
+          { path: 'tickets/new', element: customerOnly('New ticket') },
+          { path: 'tickets/:number', element: customerOnly('Ticket #:number') },
+          { path: 'kb', element: <Placeholder title="Knowledge base" /> },
+          { path: 'kb/:articleSlug', element: <Placeholder title="Article" /> },
+        ],
+      },
+      { path: '*', element: <Placeholder title="Page not found" /> },
     ],
   },
-  {
-    path: '/o/:slug',
-    element: <PortalShell />,
-    children: [
-      { index: true, element: <Placeholder title="Help center" /> },
-      { path: 'tickets/new', element: <Placeholder title="New ticket" /> },
-      { path: 'tickets/:number', element: <Placeholder title="Ticket #:number" /> },
-      { path: 'kb', element: <Placeholder title="Knowledge base" /> },
-      { path: 'kb/:articleSlug', element: <Placeholder title="Article" /> },
-    ],
-  },
-  { path: '*', element: <Placeholder title="Page not found" /> },
 ]
