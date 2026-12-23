@@ -16,6 +16,7 @@ if staff
     json.extract! ticket, :first_response_due_at, :resolution_due_at
     json.state ticket.sla_state
   end
+  json.first_responded_at ticket.first_responded_at
 end
 json.extract! ticket, :created_at, :updated_at, :last_activity_at, :csat_score
 json.message_count staff ? ticket.messages_count : ticket.public_messages_count

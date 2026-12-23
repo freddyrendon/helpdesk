@@ -40,6 +40,11 @@ class User < ApplicationRecord
     lead? || admin?
   end
 
+  # What @mentions match: the email's local part, less a demo sandbox's suffix.
+  def handle
+    email.split("@").first.sub(/\+sb[0-9a-f]{6}\z/, "")
+  end
+
   # The role matrix, as booleans the SPA can switch features on.
   def abilities
     {

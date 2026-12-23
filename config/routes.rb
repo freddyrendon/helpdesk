@@ -45,6 +45,9 @@ Rails.application.routes.draw do
       resources :users, only: %i[index show create update] do
         patch :deactivate, on: :member
       end
+      namespace :directory do
+        resources :users, only: :index
+      end
 
       post "tickets/bulk", to: "ticket_bulk#create", as: :tickets_bulk
       resources :tickets, param: :number, only: %i[index show create update],

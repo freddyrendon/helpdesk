@@ -32,7 +32,7 @@ RSpec.configure do |config|
           person: person,
           ticket: {
             type: :object,
-            description: "Customers receive tickets without team, tags and sla.",
+            description: "Customers receive tickets without team, tags, sla and first_responded_at.",
             properties: {
               number: { type: :integer },
               subject: { type: :string },
@@ -53,6 +53,7 @@ RSpec.configure do |config|
                   state: { type: :string, enum: %w[ok due_soon breached met] }
                 }
               },
+              first_responded_at: { type: :string, format: "date-time", nullable: true, description: "Staff only" },
               created_at: { type: :string, format: "date-time" },
               updated_at: { type: :string, format: "date-time" },
               last_activity_at: { type: :string, format: "date-time" },

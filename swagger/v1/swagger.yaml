@@ -48,7 +48,7 @@ components:
       - avatar_color
     ticket:
       type: object
-      description: Customers receive tickets without team, tags and sla.
+      description: Customers receive tickets without team, tags, sla and first_responded_at.
       properties:
         number:
           type: integer
@@ -123,6 +123,11 @@ components:
               - due_soon
               - breached
               - met
+        first_responded_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Staff only
         created_at:
           type: string
           format: date-time
@@ -162,6 +167,122 @@ components:
 security:
 - session_cookie: []
 paths:
+  "/api/v1/directory/users":
+    get:
+      summary: List users for pickers and @mentions
+      tags:
+      - Directory
+      description: Staff only, within their organization, ordered by name. Agents
+        receive id, name, email, role, avatar_color, active and handle; leads and
+        admins also title. Paginated.
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+        description: Case-insensitive match on name or email; only the first 200 characters
+          are used
+      - name: role
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - customer
+          - agent
+          - lead
+          - admin
+          - staff
+        description: '"staff" means agent, lead and admin'
+      - name: active
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
+        description: false lists deactivated users instead
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 1
+      - name: per_page
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 25
+          maximum: 100
+      responses:
+        '200':
+          description: users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: integer
+                        name:
+                          type: string
+                        email:
+                          type: string
+                        role:
+                          type: string
+                          enum:
+                          - customer
+                          - agent
+                          - lead
+                          - admin
+                        avatar_color:
+                          type: string
+                          nullable: true
+                        active:
+                          type: boolean
+                        handle:
+                          type: string
+                        title:
+                          type: string
+                          nullable: true
+                          description: Leads and admins only
+                      required:
+                      - id
+                      - name
+                      - email
+                      - role
+                      - avatar_color
+                      - active
+                      - handle
+                  meta:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pages:
+                        type: integer
+                      count:
+                        type: integer
+                    required:
+                    - page
+                    - pages
+                    - count
+                required:
+                - users
+                - meta
+        '403':
+          description: customers may not list users
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
   "/api/v1/tickets":
     get:
       summary: List tickets

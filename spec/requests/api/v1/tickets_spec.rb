@@ -37,13 +37,28 @@ RSpec.describe "Tickets", type: :request do
       expect(json["meta"]).to eq("page" => 1, "pages" => 1, "count" => 1)
       expect(json["tickets"].sole.keys).to match_array(
         %w[number subject status priority channel category requester assignee team tags sla
-           created_at updated_at last_activity_at csat_score message_count]
+           created_at updated_at last_activity_at first_responded_at csat_score message_count]
       )
       expect(json["tickets"].sole).to include(
+        "first_responded_at" => nil,
         "tags" => [ "vip" ], "team" => nil,
         "requester" => include("id" => customer.id, "email" => customer.email, "avatar_color" => customer.avatar_color),
         "sla" => include("state" => "ok")
       )
+    end
+
+    it "lists first_responded_at as ISO8601 for staff, and not for customers" do
+      create_ticket(first_responded_at: Time.utc(2026, 12, 1, 9, 30))
+      sign_in_as(agent)
+
+      get "/api/v1/tickets"
+      expect(Time.iso8601(json["tickets"].sole["first_responded_at"])).to eq(Time.utc(2026, 12, 1, 9, 30))
+
+      reset!
+      sign_in_as(customer)
+
+      get "/api/v1/tickets"
+      expect(json["tickets"].sole.keys).not_to include("first_responded_at")
     end
 
     it "paginates with per_page capped at 100" do
