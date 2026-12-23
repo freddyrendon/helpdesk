@@ -7,12 +7,12 @@ class Ticket < ApplicationRecord
   CUSTOMER_PRIORITIES = %w[low normal high].freeze
   # Statuses a ticket can leave by a customer reply.
   REOPENABLE = %w[pending solved].freeze
-  DUE_SOON = 60.minutes
 
   belongs_to :requester, class_name: "User"
   belongs_to :assignee, class_name: "User", optional: true
   belongs_to :team, optional: true
   belongs_to :category, optional: true
+  belongs_to :sla_policy, optional: true
 
   has_many :messages, class_name: "TicketMessage", dependent: :delete_all
   has_many :public_messages, -> { visible_to_customers }, class_name: "TicketMessage"
@@ -82,36 +82,14 @@ class Ticket < ApplicationRecord
   validate :requester_is_a_customer, if: :will_save_change_to_requester_id?
   validate :assignee_is_active_staff, if: :will_save_change_to_assignee_id?
 
-  # SQL twin of #sla_state, for filtering. Task 6 replaces both with SlaCalculator.
+  # Filters by SlaCalculator state: "breached", "due_soon" or "ok" (which includes "met").
   def self.with_sla_state(state, now = Time.current)
-    breached = <<~SQL.squish
-      (COALESCE(tickets.first_response_due_at < COALESCE(tickets.first_responded_at, tickets.solved_at, :now), false)
-       OR COALESCE(tickets.resolution_due_at < COALESCE(tickets.solved_at, :now), false))
-    SQL
-    due_soon = <<~SQL.squish
-      COALESCE((tickets.first_responded_at IS NULL AND tickets.solved_at IS NULL
-                AND tickets.first_response_due_at <= :soon)
-               OR (tickets.solved_at IS NULL AND tickets.resolution_due_at <= :soon), false)
-    SQL
-    condition = case state.to_s
-    when "breached" then breached
-    when "due_soon" then "NOT #{breached} AND #{due_soon}"
-    when "ok" then "NOT #{breached} AND NOT #{due_soon}"
-    else return all
-    end
-    where(condition, now: now, soon: now + DUE_SOON)
+    SlaCalculator.where_state(all, state, now)
   end
 
-  # "ok" | "due_soon" | "breached" | "met", from the due-date columns.
+  # "ok" | "due_soon" | "breached" | "met"; see SlaCalculator.
   def sla_state(now = Time.current)
-    first_response_done = first_responded_at || solved_at
-    targets = [ [ first_response_due_at, first_response_done ], [ resolution_due_at, solved_at ] ]
-              .select { |due, _done| due }
-    return "ok" if targets.empty?
-    return "breached" if targets.any? { |due, done| due < (done || now) }
-    return "due_soon" if targets.any? { |due, done| done.nil? && due <= now + DUE_SOON }
-
-    first_response_done && (resolution_due_at.nil? || solved_at) ? "met" : "ok"
+    SlaCalculator.state(self, now: now)
   end
 
   def to_param

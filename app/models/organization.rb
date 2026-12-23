@@ -7,16 +7,21 @@ class Organization < ApplicationRecord
   has_many :canned_responses, dependent: :delete_all
   has_many :categories, -> { order(:position, :id) }, dependent: :delete_all, inverse_of: :organization
   has_many :tags, dependent: :delete_all
+  has_many :sla_policies, dependent: :delete_all
   has_many :users, dependent: :delete_all
 
   before_validation :assign_slug, on: :create
 
   SLUG_ATTEMPTS = 3
+  WEEKDAYS = %w[mon tue wed thu fri sat sun].freeze
+  CLOCK_TIME = /\A([01]\d|2[0-3]):[0-5]\d\z/
 
   validates :name, presence: true
   # Uniqueness is left to the database index; see create_with_unique_slug!.
   validates :slug, presence: true
+  validates :brand_color, format: { with: /\A#\h{6}\z/, message: "must be a hex color like #2563eb" }, allow_nil: true
   validate :time_zone_must_exist
+  validate :business_hours_must_be_well_formed
 
   # assign_slug picks a free slug, but a concurrent sign-up can take it before the
   # insert. Each retry picks again; the savepoint keeps an outer transaction usable.
@@ -31,8 +36,10 @@ class Organization < ApplicationRecord
   end
 
   # Extension point, called once when an organization registers; safe to call again.
-  # SLA policy defaults are added here by the SLA feature.
   def install_defaults!
+    SlaPolicy::DEFAULTS.each do |priority, minutes|
+      sla_policies.find_or_create_by!(priority: priority) { |policy| policy.assign_attributes(minutes) }
+    end
     Category::DEFAULTS.each_with_index do |attributes, position|
       categories.find_or_create_by!(name: attributes[:name]) do |category|
         category.color = attributes[:color]
@@ -59,6 +66,21 @@ class Organization < ApplicationRecord
       self.slug = base
       suffix = 1
       self.slug = "#{base}-#{suffix += 1}" while Organization.exists?(slug: slug)
+    end
+
+    # {"mon" => ["09:00", "17:00"], "sat" => nil, ...}: weekday keys only, each
+    # closed (nil or absent) or an opening and a later closing time; one day open.
+    def business_hours_must_be_well_formed
+      hours = business_hours
+      valid = hours.is_a?(Hash) && (hours.keys - WEEKDAYS).empty? &&
+              hours.values.all? { |day| day.nil? || valid_day?(day) } && hours.values.any?
+      errors.add(:business_hours, "must give each weekday nil or an opening and a later closing time (HH:MM), " \
+                                  "with at least one day open") unless valid
+    end
+
+    def valid_day?(day)
+      day.is_a?(Array) && day.size == 2 && day.all? { |time| time.is_a?(String) && time.match?(CLOCK_TIME) } &&
+        day.first < day.last
     end
 
     def time_zone_must_exist

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000009) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000010) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -76,6 +76,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000009) do
     t.index ["user_id"], name: "index_sessions_on_user_id"
   end
 
+  create_table "sla_policies", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "priority", null: false
+    t.integer "first_response_minutes", null: false
+    t.integer "resolution_minutes", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "priority"], name: "index_sla_policies_on_organization_id_and_priority", unique: true
+    t.check_constraint "first_response_minutes > 0 AND resolution_minutes > 0", name: "sla_policies_minutes_positive"
+  end
+
   create_table "taggings", force: :cascade do |t|
     t.bigint "tag_id", null: false
     t.bigint "ticket_id", null: false
@@ -121,6 +132,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000009) do
     t.jsonb "data", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.index "ticket_id, ((data ->> 'kind'::text))", name: "index_ticket_events_on_sla_breach", unique: true, where: "((action)::text = 'sla_breached'::text)"
     t.index ["action"], name: "index_ticket_events_on_action"
     t.index ["actor_id"], name: "index_ticket_events_on_actor_id"
     t.index ["ticket_id", "created_at"], name: "index_ticket_events_on_ticket_id_and_created_at"
@@ -199,6 +211,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000009) do
   add_foreign_key "saved_views", "organizations", on_delete: :cascade
   add_foreign_key "saved_views", "users", on_delete: :cascade
   add_foreign_key "sessions", "users", on_delete: :cascade
+  add_foreign_key "sla_policies", "organizations", on_delete: :cascade
   add_foreign_key "taggings", "tags", on_delete: :cascade
   add_foreign_key "taggings", "tickets", on_delete: :cascade
   add_foreign_key "tags", "organizations", on_delete: :cascade
@@ -211,6 +224,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000009) do
   add_foreign_key "ticket_messages", "users", column: "author_id"
   add_foreign_key "tickets", "categories", on_delete: :nullify
   add_foreign_key "tickets", "organizations", on_delete: :cascade
+  add_foreign_key "tickets", "sla_policies", on_delete: :nullify
   add_foreign_key "tickets", "teams", on_delete: :nullify
   add_foreign_key "tickets", "users", column: "assignee_id", on_delete: :nullify
   add_foreign_key "tickets", "users", column: "requester_id"

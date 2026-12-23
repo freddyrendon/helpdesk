@@ -16,6 +16,8 @@ Rails.application.routes.draw do
       post "portal/:org_slug/registrations", to: "registrations#create_customer"
       get "me", to: "me#show"
       get "config", to: "config#show"
+      resource :organization, controller: "organization", only: %i[show update]
+      resources :sla_policies, only: %i[index update]
       resources :users, only: %i[index show create update] do
         patch :deactivate, on: :member
       end

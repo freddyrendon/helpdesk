@@ -19,6 +19,7 @@ RSpec.describe Organization, "#install_defaults!" do
 
     organization.destroy!
 
-    expect([ Ticket.count, TicketMessage.count, Team.count, Category.count, User.count ]).to eq([ 0, 0, 0, 0, 0 ])
+    expect([ Ticket.count, TicketMessage.count, Team.count, Category.count, SlaPolicy.count, User.count ])
+      .to eq([ 0, 0, 0, 0, 0, 0 ])
   end
 end

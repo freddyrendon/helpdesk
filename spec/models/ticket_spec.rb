@@ -79,57 +79,12 @@ RSpec.describe Ticket do
   end
 
   describe "#sla_state" do
-    let(:now) { Time.zone.parse("2026-12-22 12:00") }
+    it "is SlaCalculator.state, which spec/services/sla_calculator_spec.rb covers with the SQL filter" do
+      ticket = build(:ticket, organization: organization, first_response_due_at: 1.minute.ago)
+      now = Time.current
 
-    def state(**attributes)
-      build(:ticket, organization: organization, **attributes).sla_state(now)
-    end
-
-    it "is ok without due dates" do
-      expect(state).to eq("ok")
-      expect(state(first_responded_at: now - 1.hour)).to eq("ok")
-    end
-
-    it "is ok while every due time is more than an hour away" do
-      expect(state(first_response_due_at: now + 2.hours, resolution_due_at: now + 1.day)).to eq("ok")
-    end
-
-    it "is due_soon when an unmet due time is within 60 minutes" do
-      expect(state(first_response_due_at: now + 30.minutes, resolution_due_at: now + 1.day)).to eq("due_soon")
-      expect(state(first_responded_at: now - 1.hour, first_response_due_at: now,
-                   resolution_due_at: now + 60.minutes)).to eq("due_soon")
-    end
-
-    it "is breached when an unmet due time has passed" do
-      expect(state(first_response_due_at: now - 1.minute)).to eq("breached")
-      expect(state(first_responded_at: now - 2.hours, first_response_due_at: now - 1.hour,
-                   resolution_due_at: now - 1.minute)).to eq("breached")
-    end
-
-    it "stays breached when a target was met late" do
-      expect(state(first_responded_at: now - 1.hour, first_response_due_at: now - 2.hours)).to eq("breached")
-    end
-
-    it "is met once responded and, if resolution is due, solved in time" do
-      expect(state(first_responded_at: now - 2.hours, first_response_due_at: now - 1.hour)).to eq("met")
-      expect(state(status: "solved", first_responded_at: now - 3.hours, solved_at: now - 2.hours,
-                   first_response_due_at: now - 1.hour, resolution_due_at: now - 1.hour)).to eq("met")
-    end
-
-    it "agrees with the SQL used by the sla filter" do
-      cases = {
-        "ok" => {},
-        "due_soon" => { first_response_due_at: now + 30.minutes },
-        "breached" => { first_response_due_at: now - 1.minute },
-        "met" => { first_responded_at: now - 2.hours, first_response_due_at: now - 1.hour }
-      }
-      tickets = cases.transform_values { |attributes| create(:ticket, organization: organization, **attributes) }
-
-      %w[breached due_soon].each do |key|
-        expect(Ticket.with_sla_state(key, now).to_a).to eq([ tickets[key] ])
-      end
-      expect(Ticket.with_sla_state("ok", now)).to contain_exactly(tickets["ok"], tickets["met"])
-      tickets.each { |key, ticket| expect(ticket.sla_state(now)).to eq(key) }
+      expect(SlaCalculator).to receive(:state).with(ticket, now: now).and_call_original
+      expect(ticket.sla_state(now)).to eq("breached")
     end
   end
 
