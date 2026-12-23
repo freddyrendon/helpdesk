@@ -45,6 +45,12 @@ RSpec.describe SlaCalculator do
       expect(due.utc).to eq(Time.utc(2026, 12, 21, 8, 30))
     end
 
+    it "raises Unreachable when the business hours cannot fit the target" do
+      organization.update!(business_hours: { "mon" => [ "09:00", "09:01" ] })
+
+      expect { add("2026-12-21 08:00", 5760) }.to raise_error(SlaCalculator::Unreachable)
+    end
+
     it "spans several days for long targets" do
       expect(add("2026-12-21 09:00", 2880)).to eq(chicago("2026-12-28 17:00"))
     end
@@ -79,6 +85,23 @@ RSpec.describe SlaCalculator do
   end
 
   describe "through TicketUpdater" do
+    it "creates the ticket, leaving unreachable due dates nil, when business hours are too narrow" do
+      organization.update!(business_hours: { "mon" => [ "09:00", "09:01" ] })
+      organization.sla_policies.find_by!(priority: "urgent").update!(resolution_minutes: 5760)
+
+      ticket = travel_to(chicago("2026-12-21 08:00")) do
+        TicketUpdater.create(organization, { subject: "Down", requester: customer, priority: "urgent" },
+                             actor: customer)
+      end
+
+      # One minute a week: 60 minutes fit in 60 Mondays; 5760 do not fit in MAX_DAYS.
+      expect(ticket.reload).to have_attributes(sla_policy: organization.sla_policies.find_by!(priority: "urgent"),
+                                               first_response_due_at: chicago("2026-12-21 09:01") + 59.weeks,
+                                               resolution_due_at: nil)
+      expect(described_class.state(ticket, now: chicago("2026-12-22 12:00"))).to eq("ok")
+    end
+
+
     before { organization.install_defaults! }
 
     it "sets due dates on create and recomputes them from created_at when the priority changes" do

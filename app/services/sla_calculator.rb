@@ -7,13 +7,17 @@
 # DUE_SOON_FRACTION of its window left, "met" when every target was met, and "ok"
 # otherwise (including tickets without targets). "Left" and "window" are wall-clock
 # durations (due date minus now / minus created_at), not business minutes, so the
-# SQL filter can compute them; a target falling due Monday morning is therefore
-# not "due soon" all weekend.
+# SQL filter can compute them. A consequence: closed hours count towards both, so
+# a ticket created Friday afternoon and due Monday morning can turn "due_soon"
+# during the weekend once less than a quarter of that wall-clock window is left.
 class SlaCalculator
+  # No due date within MAX_DAYS: business hours open nowhere, or too briefly for the target.
+  class Unreachable < StandardError; end
+
   DAYS = %w[sun mon tue wed thu fri sat].freeze
   DUE_SOON = 60.minutes
   DUE_SOON_FRACTION = 0.25
-  # Business hours must open at least one day; this bounds the search regardless.
+  # Bounds the search: hours as narrow as one minute a week would otherwise loop for years.
   MAX_DAYS = 3660
 
   class << self
@@ -34,17 +38,19 @@ class SlaCalculator
         end
         date = date.next_day
       end
-      raise ArgumentError, "#{organization.slug} has no business hours"
+      raise Unreachable, "#{organization.slug}: #{minutes} business minutes do not fit in #{MAX_DAYS} days"
     end
 
     # Sets the policy and due dates for the ticket's priority, counted from created_at.
+    # Never raises for configuration: no policy, or a target the business hours cannot
+    # reach, leaves that due date nil (it runs inside the ticket's transaction).
     def apply!(ticket)
       policy = ticket.organization.sla_policies.find_by(priority: ticket.priority)
       start = ticket.created_at || Time.current
       ticket.update_columns(
         sla_policy_id: policy&.id,
-        first_response_due_at: policy && add_business_minutes(ticket.organization, start, policy.first_response_minutes),
-        resolution_due_at: policy && add_business_minutes(ticket.organization, start, policy.resolution_minutes),
+        first_response_due_at: policy && due_at(ticket, start, policy.first_response_minutes),
+        resolution_due_at: policy && due_at(ticket, start, policy.resolution_minutes),
         updated_at: Time.current
       )
       ticket
@@ -72,6 +78,13 @@ class SlaCalculator
     end
 
     private
+      def due_at(ticket, start, minutes)
+        add_business_minutes(ticket.organization, start, minutes)
+      rescue Unreachable => error
+        Rails.logger.warn("SLA due date skipped for ticket #{ticket.id}: #{error.message}")
+        nil
+      end
+
       # [due, done] for first response and resolution. A solved ticket needs no first response.
       def targets(ticket)
         [ [ ticket.first_response_due_at, ticket.first_responded_at || ticket.solved_at ],

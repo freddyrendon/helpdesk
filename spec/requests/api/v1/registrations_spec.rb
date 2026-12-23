@@ -22,6 +22,16 @@ RSpec.describe "Registrations", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
+    it "gives the new organization its default categories and SLA policies" do
+      post "/api/v1/registrations", params: params, as: :json
+
+      expect(response).to have_http_status(:created)
+      organization = Organization.find_by!(slug: "acme-corp")
+      expect(organization.sla_policies.pluck(:priority, :first_response_minutes, :resolution_minutes))
+        .to contain_exactly([ "urgent", 60, 240 ], [ "high", 240, 1440 ], [ "normal", 480, 2880 ], [ "low", 1440, 5760 ])
+      expect(organization.categories.pluck(:name)).to eq(%w[General Billing Technical])
+    end
+
     it "suffixes a colliding slug" do
       create(:organization, name: "Acme Corp")
 

@@ -4,8 +4,12 @@ RSpec.describe SlaPolicy do
   let(:organization) { create(:organization) }
 
   it "installs the default business-minute targets once per organization" do
+    # The factory adds the defaults too; start from none so this pins install_defaults!.
+    organization.sla_policies.delete_all
+
     2.times { organization.install_defaults! }
 
+    expect(organization.sla_policies.count).to eq(4)
     expect(organization.sla_policies.order(:id).pluck(:priority, :first_response_minutes, :resolution_minutes))
       .to contain_exactly([ "urgent", 60, 240 ], [ "high", 240, 1440 ], [ "normal", 480, 2880 ], [ "low", 1440, 5760 ])
   end
