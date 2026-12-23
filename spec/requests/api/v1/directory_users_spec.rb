@@ -49,7 +49,7 @@ RSpec.describe "Directory users", type: :request do
 
         get "/api/v1/directory/users", params: { q: "cam" }
 
-        expect(json["users"].sole.keys).to match_array(%w[id name email role active avatar_color title handle])
+        expect(json["users"].sole.keys).to match_array(%w[id name email role active avatar_color title handle invitation_pending])
       end
     end
 
@@ -131,5 +131,23 @@ RSpec.describe "Directory users", type: :request do
 
     expect(json["users"].pluck("email")).to eq(%w[vi+sb0a1b2c@example.com wu+vip+sb0a1b2c@example.com])
     expect(json["users"].pluck("handle")).to eq(%w[vi wu+vip])
+  end
+end
+
+RSpec.describe "Directory invitation state", type: :request do
+  let(:organization) { create(:organization) }
+
+  before { create(:user, :agent, organization: organization, invited_at: Time.current) }
+
+  it "tells leads and admins who is pending, not agents" do
+    { lead: true, admin: true, agent: false }.each do |role, told|
+      reset!
+      sign_in_as(create(:user, role, organization: organization))
+
+      get "/api/v1/directory/users"
+
+      expect(json["users"].map { |user| user.key?("invitation_pending") }.uniq).to eq([ told ])
+      expect(json["users"].pluck("invitation_pending")).to include(true) if told
+    end
   end
 end

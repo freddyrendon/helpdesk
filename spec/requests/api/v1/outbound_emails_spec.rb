@@ -39,6 +39,27 @@ RSpec.describe "Outbound emails", type: :request do
     expect(json["meta"]).to include("page" => 2, "pages" => 2, "count" => 26)
   end
 
+  it "shows invitation and reset links to admins only: a lead could take over an account with them" do
+    email("Ticket")
+    OutboundEmail.create!(organization: organization, to: "boss@example.com", subject: "Reset",
+                          mailer_action: "account_mailer#password_reset")
+    OutboundEmail.create!(organization: organization, to: "new@example.com", subject: "Invite",
+                          mailer_action: "account_mailer#invitation")
+    OutboundEmail.create!(organization: organization, to: "x@example.com", subject: "Untagged")
+    # Only the exact account mailer actions are hidden.
+    OutboundEmail.create!(organization: organization, to: "x@example.com", subject: "Other",
+                          mailer_action: "account_mailer_digest#weekly")
+
+    sign_in_as(create(:user, :lead, organization: organization))
+    get "/api/v1/outbound_emails"
+    expect(json["outbound_emails"].pluck("subject")).to contain_exactly("Ticket", "Untagged", "Other")
+
+    reset!
+    sign_in_as(create(:user, :admin, organization: organization))
+    get "/api/v1/outbound_emails"
+    expect(json["outbound_emails"].size).to eq(5)
+  end
+
   it "is closed to agents and customers" do
     email("Secret")
 

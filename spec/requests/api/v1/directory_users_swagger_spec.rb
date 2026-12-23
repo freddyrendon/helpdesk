@@ -10,7 +10,7 @@ RSpec.describe "Directory API", type: :request do
     get "List users for pickers and @mentions" do
       tags "Directory"
       description "Staff only, within their organization, ordered by name. Agents receive id, name, email, " \
-                  "role, avatar_color, active and handle; leads and admins also title. Paginated."
+                  "role, avatar_color, active and handle; leads and admins also title and invitation_pending. Paginated."
       produces "application/json"
       parameter name: :q, in: :query, required: false, schema: { type: :string, maxLength: 200 },
                 description: "Case-insensitive match on name or email; only the first 200 characters are used"
@@ -34,7 +34,8 @@ RSpec.describe "Directory API", type: :request do
                      id: { type: :integer }, name: { type: :string }, email: { type: :string },
                      role: { type: :string, enum: User::ROLES }, avatar_color: { type: :string, nullable: true },
                      active: { type: :boolean }, handle: { type: :string },
-                     title: { type: :string, nullable: true, description: "Leads and admins only" }
+                     title: { type: :string, nullable: true, description: "Leads and admins only" },
+                     invitation_pending: { type: :boolean, description: "Leads and admins only" }
                    },
                    required: %w[id name email role avatar_color active handle]
                  } },

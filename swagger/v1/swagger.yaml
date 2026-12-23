@@ -167,6 +167,390 @@ components:
 security:
 - session_cookie: []
 paths:
+  "/api/v1/users":
+    post:
+      summary: Create a user, inviting them by email unless a password is given
+      tags:
+      - Users
+      description: Admins only. Without a password the user is emailed a link to <APP_HOST>/accept-invite?token=,
+        valid for 7 days. In a demo sandbox the stored email gains its +sb suffix.
+      parameters: []
+      responses:
+        '201':
+          description: user created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      email:
+                        type: string
+                      role:
+                        type: string
+                        enum:
+                        - customer
+                        - agent
+                        - lead
+                        - admin
+                      active:
+                        type: boolean
+                      avatar_color:
+                        type: string
+                        nullable: true
+                      title:
+                        type: string
+                        nullable: true
+                      handle:
+                        type: string
+                      invitation_pending:
+                        type: boolean
+                        description: Sent to leads and admins only
+                    required:
+                    - id
+                    - name
+                    - email
+                    - role
+                    - active
+                    - avatar_color
+                    - title
+                    - handle
+                required:
+                - user
+        '403':
+          description: not an admin
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '422':
+          description: invalid user
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/errors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                email:
+                  type: string
+                role:
+                  type: string
+                  enum:
+                  - customer
+                  - agent
+                  - lead
+                  - admin
+                title:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+              required:
+              - name
+              - email
+  "/api/v1/users/{id}/resend_invite":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: integer
+      required: true
+    post:
+      summary: Resend a pending invitation
+      tags:
+      - Users
+      description: Admins only.
+      responses:
+        '200':
+          description: invitation sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      email:
+                        type: string
+                      role:
+                        type: string
+                        enum:
+                        - customer
+                        - agent
+                        - lead
+                        - admin
+                      active:
+                        type: boolean
+                      avatar_color:
+                        type: string
+                        nullable: true
+                      title:
+                        type: string
+                        nullable: true
+                      handle:
+                        type: string
+                      invitation_pending:
+                        type: boolean
+                        description: Sent to leads and admins only
+                    required:
+                    - id
+                    - name
+                    - email
+                    - role
+                    - active
+                    - avatar_color
+                    - title
+                    - handle
+                required:
+                - user
+        '422':
+          description: the user has already set a password, or is deactivated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/errors"
+        '403':
+          description: not an admin
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '404':
+          description: no such user in the organization
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+  "/api/v1/invitations/lookup":
+    post:
+      summary: Look up an invitation
+      tags:
+      - Account access
+      security: []
+      description: A POST so the token stays out of request logs. Rate limited per
+        IP.
+      parameters: []
+      responses:
+        '200':
+          description: the invitation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invitation:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      email:
+                        type: string
+                      organization:
+                        type: object
+                        properties:
+                          name:
+                            type: string
+                          slug:
+                            type: string
+                        required:
+                        - name
+                        - slug
+                    required:
+                    - name
+                    - email
+                    - organization
+                required:
+                - invitation
+        '404':
+          description: invalid, expired, revoked or used token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+              required:
+              - token
+  "/api/v1/invitations/accept":
+    post:
+      summary: 'Accept an invitation: set the password and sign in'
+      tags:
+      - Account access
+      security: []
+      description: Responds like POST /api/v1/session and sets the session cookie.
+        Rate limited per IP.
+      parameters: []
+      responses:
+        '200':
+          description: signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      name:
+                        type: string
+                      email:
+                        type: string
+                      role:
+                        type: string
+                        enum:
+                        - customer
+                        - agent
+                        - lead
+                        - admin
+                      active:
+                        type: boolean
+                      avatar_color:
+                        type: string
+                        nullable: true
+                      title:
+                        type: string
+                        nullable: true
+                      handle:
+                        type: string
+                      invitation_pending:
+                        type: boolean
+                        description: Sent to leads and admins only
+                    required:
+                    - id
+                    - name
+                    - email
+                    - role
+                    - active
+                    - avatar_color
+                    - title
+                    - handle
+                  organization:
+                    type: object
+                  abilities:
+                    type: object
+                required:
+                - user
+                - organization
+                - abilities
+        '404':
+          description: invalid, expired, revoked or used token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '422':
+          description: password rejected
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/errors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+              required:
+              - token
+              - password
+              - password_confirmation
+  "/api/v1/passwords":
+    post:
+      summary: Email a password reset link
+      tags:
+      - Account access
+      security: []
+      description: Always 202, whether or not anyone was emailed. organization_slug
+        limits it to that portal's users. The link is <APP_HOST>/reset-password?token=,
+        valid for 30 minutes. 5 requests a minute per IP.
+      parameters: []
+      responses:
+        '202':
+          description: accepted
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                organization_slug:
+                  type: string
+              required:
+              - email
+    put:
+      summary: Set a new password with an emailed token
+      tags:
+      - Account access
+      security: []
+      description: Signs the user out everywhere. Does not sign them in. Rate limited
+        per IP.
+      parameters: []
+      responses:
+        '204':
+          description: password changed
+        '404':
+          description: invalid, expired or used token
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/error"
+        '422':
+          description: password rejected
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/errors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+              required:
+              - token
+              - password
+              - password_confirmation
   "/api/v1/directory/users":
     get:
       summary: List users for pickers and @mentions
@@ -174,7 +558,7 @@ paths:
       - Directory
       description: Staff only, within their organization, ordered by name. Agents
         receive id, name, email, role, avatar_color, active and handle; leads and
-        admins also title. Paginated.
+        admins also title and invitation_pending. Paginated.
       parameters:
       - name: q
         in: query
@@ -252,6 +636,9 @@ paths:
                         title:
                           type: string
                           nullable: true
+                          description: Leads and admins only
+                        invitation_pending:
+                          type: boolean
                           description: Leads and admins only
                       required:
                       - id
