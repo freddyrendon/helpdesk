@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetCable } from '@/lib/cable'
 import { registerCommand } from '@/lib/commands'
 import type { Role } from '@/lib/types'
+import { adminHandlers } from '@/test/admin'
 import { meFor, PERSONA_NAMES } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
@@ -193,6 +194,7 @@ describe('route guards', () => {
 describe('role switcher', () => {
   it('lists the four personas and switches through /demo/switch', async () => {
     signedInAs('admin')
+    server.use(...adminHandlers)
     const bodies = capture('/demo/switch', personaReply)
     const { router } = renderApp('/app/admin/users')
 

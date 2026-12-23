@@ -14,19 +14,23 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import { useMe } from '@/features/auth/useMe'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { to: '/app/tickets', label: 'Tickets', icon: Inbox },
   { to: '/app/dashboard', label: 'Dashboard', icon: BarChart3 },
   { to: '/app/kb', label: 'Knowledge base', icon: BookOpen },
-  { to: '/app/admin', label: 'Admin', icon: Settings },
+  { to: '/app/admin', label: 'Admin', icon: Settings, settings: true },
 ]
 
 function MainNav({ onNavigate }: { onNavigate?: () => void }) {
+  const { can } = useMe()
+  const items = NAV_ITEMS.filter((item) => !item.settings || can('view_settings'))
+
   return (
     <nav aria-label="Main" className="flex flex-col gap-1 px-2">
-      {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+      {items.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
           to={to}

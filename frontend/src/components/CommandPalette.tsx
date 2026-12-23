@@ -44,7 +44,7 @@ function destinations(me: Me): [label: string, path: string][] {
     ['Go to tickets', '/app/tickets'],
     ['Go to dashboard', '/app/dashboard'],
     ['Go to knowledge base', '/app/kb'],
-    ['Go to admin', '/app/admin'],
+    ...(me.abilities.view_settings ? [['Go to admin', '/app/admin'] as [string, string]] : []),
     ['Go to notifications', '/app/notifications'],
   ]
 }

@@ -5,6 +5,7 @@ import { PortalShell } from '@/components/PortalShell'
 import { RoleSwitcher } from '@/components/RoleSwitcher'
 import { RootLayout } from '@/components/RootLayout'
 import { RouteErrorPage } from '@/components/RouteErrorPage'
+import { adminRoutes } from '@/features/admin/adminRoutes'
 import { RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
@@ -34,8 +35,7 @@ export const routes: RouteObject[] = [
           { path: 'tickets/:number', element: <Placeholder title="Ticket #:number" /> },
           { path: 'dashboard', element: <Placeholder title="Dashboard" /> },
           ...kbAdminRoutes,
-          { path: 'admin', element: <Navigate to="organization" replace /> },
-          { path: 'admin/:section', element: <Placeholder title="Admin: :section" /> },
+          ...adminRoutes,
           { path: 'notifications', element: <Placeholder title="Notifications" /> },
         ],
       },

@@ -13,4 +13,15 @@ export const keys = {
   kbArticles: (filters: object = {}) => ['kb', 'articles', filters] as const,
   kbArticle: (id: string) => ['kb', 'article', id] as const,
   kbCategories: () => ['kb', 'categories'] as const,
+  // Settings lists. Ticket screens read some of these too, under the same keys.
+  organization: () => ['organization'] as const,
+  users: () => ['users'] as const,
+  teams: () => ['teams'] as const,
+  categories: () => ['categories'] as const,
+  tags: () => ['tags'] as const,
+  cannedResponses: () => ['canned_responses'] as const,
+  slaPolicies: () => ['sla_policies'] as const,
+  automationRules: () => ['automation_rules'] as const,
+  auditEvents: (filters: object = {}) => ['audit_events', filters] as const,
+  outboundEmails: (page: number) => ['outbound_emails', page] as const,
 }

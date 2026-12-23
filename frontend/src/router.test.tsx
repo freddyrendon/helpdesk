@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
+import { adminHandlers } from '@/test/admin'
 import { meFor } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
@@ -10,6 +11,7 @@ import { server } from '@/test/server'
 function renderAt(path: string) {
   const customerPage = /^\/o\/[^/]+\/tickets/.test(path)
   server.use(
+    ...adminHandlers,
     http.get('*/api/v1/me', () => HttpResponse.json(meFor(customerPage ? 'customer' : 'admin'))),
   )
   return renderApp(path.replace(/^\/o\/acme(?=\/|$)/, '/o/acme-cloud')).router
@@ -25,7 +27,7 @@ describe('router', () => {
     ['/app/dashboard', 'Dashboard'],
     ['/app/kb', 'Knowledge base'],
     ['/app/kb/3', 'Edit article'],
-    ['/app/admin/users', 'Admin: users'],
+    ['/app/admin/users', 'Users'],
     ['/app/notifications', 'Notifications'],
     ['/o/acme', 'How can we help?'],
     ['/o/acme/tickets/new', 'Submit a request'],
