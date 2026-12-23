@@ -3,6 +3,8 @@ class Organization < ApplicationRecord
   # Tickets go before users: they reference their requesters.
   has_many :tickets, dependent: :delete_all
   has_many :teams, dependent: :delete_all
+  has_many :saved_views, dependent: :delete_all
+  has_many :canned_responses, dependent: :delete_all
   has_many :categories, -> { order(:position, :id) }, dependent: :delete_all, inverse_of: :organization
   has_many :tags, dependent: :delete_all
   has_many :users, dependent: :delete_all

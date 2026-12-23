@@ -26,7 +26,8 @@ Rails.application.routes.draw do
         get :events, on: :member
         resources :messages, controller: "ticket_messages", only: %i[index create]
       end
-      resources :teams, :categories, :tags, only: %i[index create update destroy]
+      resources :teams, :categories, :tags, :saved_views, :canned_responses, only: %i[index create update destroy]
+      post "canned_responses/:id/render", to: "canned_responses#fill"
     end
   end
 end

@@ -1,0 +1,2 @@
+class CannedResponsePolicy < SharedOrPersonalPolicy
+end

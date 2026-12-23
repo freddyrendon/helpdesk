@@ -14,6 +14,9 @@ class TicketFilter
                  "tickets.id DESC"
   }.freeze
   DEFAULT_SORT = "updated_desc".freeze
+  # Every param the queue understands; saved views may store only these.
+  PARAM_KEYS = %w[status priority assignee_id team_id category_id requester_id tag sla created_from
+                  created_to q sort].freeze
   CUSTOMER_FILTERS = %i[status priority category_id q created_from created_to sort].freeze
 
   def initialize(scope, params, user: Current.user)

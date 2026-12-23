@@ -10,10 +10,22 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000008) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000009) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "canned_responses", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "user_id"
+    t.string "title", null: false
+    t.text "body", null: false
+    t.boolean "shared", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_canned_responses_on_organization_id"
+    t.index ["user_id"], name: "index_canned_responses_on_user_id"
+  end
 
   create_table "categories", force: :cascade do |t|
     t.bigint "organization_id", null: false
@@ -39,6 +51,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000008) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["slug"], name: "index_organizations_on_slug", unique: true
+  end
+
+  create_table "saved_views", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "user_id"
+    t.string "name", null: false
+    t.jsonb "filters", default: {}, null: false
+    t.boolean "shared", default: false, null: false
+    t.integer "position", default: 0, null: false
+    t.string "icon"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id"], name: "index_saved_views_on_organization_id"
+    t.index ["user_id"], name: "index_saved_views_on_user_id"
   end
 
   create_table "sessions", force: :cascade do |t|
@@ -167,7 +193,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000008) do
     t.index ["organization_id"], name: "index_users_on_organization_id"
   end
 
+  add_foreign_key "canned_responses", "organizations", on_delete: :cascade
+  add_foreign_key "canned_responses", "users", on_delete: :cascade
   add_foreign_key "categories", "organizations", on_delete: :cascade
+  add_foreign_key "saved_views", "organizations", on_delete: :cascade
+  add_foreign_key "saved_views", "users", on_delete: :cascade
   add_foreign_key "sessions", "users", on_delete: :cascade
   add_foreign_key "taggings", "tags", on_delete: :cascade
   add_foreign_key "taggings", "tickets", on_delete: :cascade

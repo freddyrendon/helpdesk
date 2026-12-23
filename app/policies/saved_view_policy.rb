@@ -1,0 +1,2 @@
+class SavedViewPolicy < SharedOrPersonalPolicy
+end
