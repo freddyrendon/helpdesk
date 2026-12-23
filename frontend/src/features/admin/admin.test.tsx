@@ -9,8 +9,10 @@ import {
   automationRules,
   organizationSettings,
   slaPolicies,
+  users,
 } from '@/test/admin'
 import { meFor } from '@/test/fixtures'
+import { gate } from '@/test/gate'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
@@ -139,16 +141,28 @@ describe('organization errors', () => {
 })
 
 describe('users', () => {
-  it('invites a user and shows the address the API actually gave them', async () => {
-    const bodies = capture(
-      'post',
-      'users',
-      (body) => ({
-        user: { id: 20, ...body, email: 'jo+sbab12cd@example.com', active: true, avatar_color: null },
+  it('invites without a password and shows the address the API gave them', async () => {
+    let outboxReads = 0
+    server.use(
+      http.get('*/api/v1/outbound_emails', () => {
+        outboxReads += 1
+        return HttpResponse.json({ outbound_emails: [], meta: { page: 1, pages: 0, count: 0 } })
       }),
-      201,
     )
-    open('users')
+    const held = gate()
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.post('*/api/v1/users', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        bodies.push(body)
+        await held.opened
+        const user = { ...users[1], ...body, id: 20, email: 'jo+sbab12cd@example.com' }
+        return HttpResponse.json({ user }, { status: 201 })
+      }),
+    )
+    const { router } = open('outbox')
+    await screen.findByRole('heading', { name: 'No emails yet' })
+    await router.navigate('/app/admin/users')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Invite user' }))
     const dialog = screen.getByRole('dialog')
@@ -156,13 +170,19 @@ describe('users', () => {
     await userEvent.type(within(dialog).getByRole('textbox', { name: 'Email' }), 'jo@example.com')
     await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Role' }), 'lead')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send invite' }))
+    expect(within(dialog).getByRole('button', { name: 'Send invite' })).toBeDisabled()
+    held.open()
 
-    expect(await screen.findByText('jo+sbab12cd@example.com')).toBeInTheDocument()
-    expect(bodies).toHaveLength(1)
-    expect(bodies[0]).toMatchObject({ name: 'Jo Park', email: 'jo@example.com', role: 'lead' })
-    const password = bodies[0].password as string
-    expect(password.length).toBeGreaterThanOrEqual(12)
-    expect(within(screen.getByRole('dialog')).getByText(password)).toBeInTheDocument()
+    expect(
+      await screen.findByText('Invitation sent to jo+sbab12cd@example.com'),
+    ).toBeInTheDocument()
+    expect(bodies).toEqual([{ name: 'Jo Park', email: 'jo@example.com', role: 'lead' }])
+    expect(screen.queryByText('Temporary password')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('link', { name: 'Open the Outbox' }))
+    expect(router.state.location.pathname).toBe('/app/admin/outbox')
+    // The cached outbox was invalidated, so it is read again.
+    await waitFor(() => expect(outboxReads).toBeGreaterThan(1))
   })
 
   it("shows the API's 422 messages inside the invite dialog", async () => {
@@ -200,6 +220,52 @@ describe('users', () => {
 
     expect(await screen.findByRole('combobox', { name: 'Role for Alex Morgan' })).toBeDisabled()
     expect(button('Deactivate Alex Morgan')).toBeDisabled()
+  })
+})
+
+describe('pending invitations', () => {
+  const pending = { ...users[1], invitation_pending: true }
+  const serveUsers = () =>
+    server.use(
+      http.get('*/api/v1/users', () => HttpResponse.json({ users: [users[0], pending] })),
+    )
+
+  it('badges them and lets an admin resend', async () => {
+    serveUsers()
+    const bodies = capture('post', 'users/3/resend_invite', () => ({ user: pending }))
+    open('users')
+
+    const resend = await screen.findByRole('button', { name: 'Resend invite to Dana Kim' })
+    expect(resend.closest('tr')).toHaveTextContent('Pending')
+    expect(screen.getAllByText('Pending')).toHaveLength(1)
+    await userEvent.click(resend)
+
+    expect(await screen.findByText('Invitation sent to dana@acme.test')).toBeInTheDocument()
+    expect(bodies).toHaveLength(1)
+  })
+
+  it.each(['User has already set a password', 'User is deactivated'])(
+    'shows "%s" when a resend is refused',
+    async (message) => {
+      serveUsers()
+      capture('post', 'users/3/resend_invite', () => ({ errors: [message] }), 422)
+      open('users')
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Resend invite to Dana Kim' }),
+      )
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    },
+  )
+
+  it('leaves the resend disabled for a lead', async () => {
+    serveUsers()
+    open('users', 'lead')
+
+    expect(
+      await screen.findByRole('button', { name: 'Resend invite to Dana Kim' }),
+    ).toBeDisabled()
   })
 })
 
@@ -635,6 +701,17 @@ describe('audit details', () => {
 })
 
 describe('outbox', () => {
+  it('says what turns up in an empty outbox', async () => {
+    server.use(
+      http.get('*/api/v1/outbound_emails', () =>
+        HttpResponse.json({ outbound_emails: [], meta: { page: 1, pages: 0, count: 0 } }),
+      ),
+    )
+    open('outbox')
+
+    expect(await screen.findByText(/Invitations, password resets/)).toBeInTheDocument()
+  })
+
   it('previews the HTML inside a fully sandboxed iframe', async () => {
     open('outbox', 'lead')
 

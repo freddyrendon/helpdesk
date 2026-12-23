@@ -23,5 +23,7 @@ export const keys = {
   slaPolicies: () => ['sla_policies'] as const,
   automationRules: () => ['automation_rules'] as const,
   auditEvents: (filters: object = {}) => ['audit_events', filters] as const,
+  /** Prefix of every outbox page. */
+  allOutboundEmails: () => ['outbound_emails'] as const,
   outboundEmails: (page: number) => ['outbound_emails', page] as const,
 }

@@ -45,7 +45,8 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   }
 
   // A 2xx that is not JSON (say, the SPA's own HTML) is not an answer from the API.
-  if (!isJson && response.status !== 204) throw new ApiError(response.status, body)
+  // 202 and 204 say "done" with no body.
+  if (!isJson && ![202, 204].includes(response.status)) throw new ApiError(response.status, body)
 
   return body as T
 }

@@ -4,6 +4,7 @@
  */
 import { http, HttpResponse } from 'msw'
 import type {
+  AdminUser,
   AuditEvent,
   AutomationRule,
   CannedResponse,
@@ -14,7 +15,7 @@ import type {
   Tag,
   Team,
 } from '@/features/admin/api'
-import type { User } from '@/lib/types'
+import type { Role } from '@/lib/types'
 
 export const organizationSettings: OrganizationSettings = {
   id: 9,
@@ -34,8 +35,10 @@ export const organizationSettings: OrganizationSettings = {
   },
 }
 
-const user = (id: number, name: string, role: User['role'], active = true): User => ({
+const user = (id: number, name: string, role: Role, active = true): AdminUser => ({
   id,
+  handle: name.split(' ')[0].toLowerCase(),
+  invitation_pending: false,
   name,
   email: `${name.split(' ')[0].toLowerCase()}@acme.test`,
   role,
@@ -44,7 +47,7 @@ const user = (id: number, name: string, role: User['role'], active = true): User
   title: null,
 })
 
-export const users: User[] = [
+export const users: AdminUser[] = [
   user(1, 'Alex Morgan', 'admin'),
   user(3, 'Dana Kim', 'agent'),
   user(4, 'Maria Lopez', 'customer'),

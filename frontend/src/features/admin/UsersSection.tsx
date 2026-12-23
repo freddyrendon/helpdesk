@@ -1,7 +1,9 @@
 import { Plus, Users } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { EmptyState } from '@/components/EmptyState'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,6 +28,7 @@ import { keys } from '@/lib/keys'
 import type { Role, User } from '@/lib/types'
 import {
   ROLES,
+  type AdminUser,
   useUsers,
   useWrite,
   useCanManage,
@@ -63,7 +66,7 @@ export function UsersSection() {
   )
 }
 
-function UserList({ users }: { users: User[] }) {
+function UserList({ users }: { users: AdminUser[] }) {
   const canManage = useCanManage()
   const { me } = useMe()
   const [search, setSearch] = useState('')
@@ -73,6 +76,7 @@ function UserList({ users }: { users: User[] }) {
   // Teams list their members.
   const write = useWrite(keys.users(), keys.teams(), keys.me())
   const deactivate = useWrite(keys.users(), keys.teams())
+  const resend = useWrite<{ user: AdminUser }>(keys.users(), keys.allOutboundEmails())
   const needle = search.trim().toLowerCase()
   const shown = users.filter(
     (user) =>
@@ -117,7 +121,7 @@ function UserList({ users }: { users: User[] }) {
           ))}
         </NativeSelect>
       </div>
-      <ErrorMessage error={write.error} />
+      <ErrorMessage error={write.error ?? resend.error} />
       {shown.length === 0 ? (
         <EmptyState icon={Users} title="No users match" />
       ) : (
@@ -162,8 +166,36 @@ function UserList({ users }: { users: User[] }) {
                     </TableCell>
                     <TableCell className={user.active ? '' : 'text-muted-foreground'}>
                       {user.active ? 'Active' : 'Deactivated'}
+                      {user.invitation_pending && (
+                        <Badge variant="outline" className="ml-2">
+                          Pending
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
+                      {user.active && user.invitation_pending && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Resend invite to ${user.name}`}
+                          disabled={!canManage || resend.isPending}
+                          onClick={() =>
+                            resend.mutate(
+                              {
+                                method: 'POST',
+                                path: `/users/${user.id}/resend_invite`,
+                                json: {},
+                              },
+                              {
+                                onSuccess: (data) =>
+                                  toast.success(`Invitation sent to ${data.user.email}`),
+                              },
+                            )
+                          }
+                        >
+                          Resend invite
+                        </Button>
+                      )}
                       {user.active ? (
                         <Button
                           variant="ghost"
@@ -227,38 +259,27 @@ function UserList({ users }: { users: User[] }) {
   )
 }
 
-function temporaryPassword() {
-  // 64 characters, so every byte maps to one without bias.
-  const alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789-_.!+=*?'
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => alphabet[n % 64]).join('')
-}
-
 function InviteDialog({ onClose }: { onClose: () => void }) {
-  const invite = useWrite<{ user: User }>(keys.users())
+  const invite = useWrite<{ user: AdminUser }>(keys.users(), keys.allOutboundEmails())
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [title, setTitle] = useState('')
   const [role, setRole] = useState<Role>('agent')
-  const [password] = useState(temporaryPassword)
 
   if (invite.data) {
-    const { user } = invite.data
     return (
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{user.name} can now sign in</DialogTitle>
+            {/* The address as the API stored it, which a demo sandbox changes. */}
+            <DialogTitle className="leading-snug break-all">
+              Invitation sent to {invite.data.user.email}
+            </DialogTitle>
             <DialogDescription>
-              Share these details with them now. The password is not shown again, and no email is
-              sent.
+              They follow the link in the email to choose a password.{' '}
+              <Link to="/app/admin/outbox">Open the Outbox</Link>
             </DialogDescription>
           </DialogHeader>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="text-muted-foreground">Email</dt>
-            <dd className="font-mono break-all select-all">{user.email}</dd>
-            <dt className="text-muted-foreground">Temporary password</dt>
-            <dd className="font-mono break-all select-all">{password}</dd>
-          </dl>
           <DialogFooter>
             <Button onClick={onClose}>Done</Button>
           </DialogFooter>
@@ -270,7 +291,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
   return (
     <FormDialog
       title="Invite user"
-      description="They get a temporary password, shown to you on the next step."
+      description="They get an email with a link to set their password."
       submit="Send invite"
       pending={invite.isPending}
       error={invite.error}
@@ -279,7 +300,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
         invite.mutate({
           method: 'POST',
           path: '/users',
-          json: { name, email, role, title: title.trim() || null, password },
+          json: { name, email, role, title: title.trim() || undefined },
         })
       }
     >

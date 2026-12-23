@@ -8,6 +8,7 @@ import { RouteErrorPage } from '@/components/RouteErrorPage'
 import { adminRoutes } from '@/features/admin/adminRoutes'
 import { RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { passwordRoutes } from '@/features/auth/passwordRoutes'
 import { SignupPage } from '@/features/auth/SignupPage'
 import { DemoPage } from '@/features/demo/DemoPage'
 import { kbAdminRoutes } from '@/features/kb/adminRoutes'
@@ -22,6 +23,7 @@ export const routes: RouteObject[] = [
       { path: '/login', element: <LoginPage /> },
       { path: '/signup', element: <SignupPage /> },
       { path: '/demo', element: <DemoPage /> },
+      ...passwordRoutes,
       {
         path: '/app',
         element: (

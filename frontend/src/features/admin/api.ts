@@ -33,6 +33,13 @@ export type BusinessHours = Record<Weekday, [string, string] | null>
 
 export type OrganizationSettings = Organization & { business_hours: BusinessHours }
 
+/** A user as the settings screens receive them. */
+export type AdminUser = User & {
+  handle: string
+  /** Sent to leads and admins: invited, no password set yet. */
+  invitation_pending?: boolean
+}
+
 export interface Team {
   id: number
   name: string
@@ -134,7 +141,7 @@ const list = <T>(queryKey: readonly unknown[], path: string) => ({
 
 export const useOrganization = () =>
   useQuery(list<{ organization: OrganizationSettings }>(keys.organization(), '/organization'))
-export const useUsers = () => useQuery(list<{ users: User[] }>(keys.users(), '/users'))
+export const useUsers = () => useQuery(list<{ users: AdminUser[] }>(keys.users(), '/users'))
 export const useTeams = () => useQuery(list<{ teams: Team[] }>(keys.teams(), '/teams'))
 export const useSlaPolicies = () =>
   useQuery(list<{ sla_policies: SlaPolicy[] }>(keys.slaPolicies(), '/sla_policies'))
@@ -179,6 +186,8 @@ export const useOutboundEmails = (page: number) =>
       `/outbound_emails${page > 1 ? `?page=${page}` : ''}`,
     ),
     placeholderData: keepPreviousData,
+    // Mail is queued, so it can arrive a moment after the action that sent it.
+    refetchOnMount: 'always',
   })
 
 export interface Write {

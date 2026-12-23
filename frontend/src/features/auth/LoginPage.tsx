@@ -64,6 +64,11 @@ export function LoginPage() {
           error={errors.password?.message}
           {...register('password')}
         />
+        <p className="text-right text-sm">
+          <Link to="/forgot-password" className="text-primary hover:underline">
+            Forgot password?
+          </Link>
+        </p>
         {login.isError && (
           <p role="alert" className="text-sm text-destructive">
             {errorText(login.error)}

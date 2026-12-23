@@ -80,6 +80,12 @@ describe('api', () => {
     })
   })
 
+  it('resolves undefined for an empty 202', async () => {
+    mockFetch(new Response(null, { status: 202 }))
+
+    await expect(api('/passwords', { method: 'POST' })).resolves.toBeUndefined()
+  })
+
   it('resolves undefined for 204 responses', async () => {
     mockFetch(new Response(null, { status: 204 }))
 

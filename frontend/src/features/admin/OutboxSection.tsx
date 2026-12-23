@@ -23,7 +23,7 @@ export function OutboxSection() {
             <EmptyState
               icon={Mail}
               title="No emails yet"
-              description="Reply to or solve a ticket and the notification shows up here."
+              description="Invitations, password resets and ticket notifications show up here."
             />
           ) : (
             <>
