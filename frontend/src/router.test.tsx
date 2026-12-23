@@ -56,7 +56,7 @@ describe('router', () => {
     for (const name of ['Tickets', 'Dashboard', 'Knowledge base', 'Admin']) {
       expect(nav).toContainElement(screen.getByRole('link', { name }))
     }
-    expect(screen.getByRole('link', { name: 'Notifications' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
   })
 
   it('brands the portal shell with the organization from the URL', () => {

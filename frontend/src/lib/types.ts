@@ -217,3 +217,32 @@ export type TicketStreamMessage =
       user: { id: number; name: string; avatar_color: string | null }
       state: PresenceState
     }
+
+export type NotificationKind = 'assigned' | 'mentioned' | 'replied' | 'sla_breached' | 'new_ticket'
+
+export interface Notification {
+  id: number
+  kind: NotificationKind
+  /** `actor` is absent for system events; `excerpt` and `internal` come with messages. */
+  data: {
+    actor?: { id: number; name: string }
+    excerpt?: string
+    internal?: boolean
+    sla?: 'first_response' | 'resolution'
+  }
+  read_at: string | null
+  created_at: string
+  ticket: { number: number; subject: string }
+}
+
+/** `GET /api/v1/notifications`: the newest 50, unread first. */
+export interface NotificationList {
+  notifications: Notification[]
+  meta: { unread_count: number }
+}
+
+/** `UserChannel` messages. */
+export interface UserMessage {
+  type: 'notification.created'
+  notification: Notification
+}

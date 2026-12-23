@@ -9,6 +9,7 @@ import { RequireCustomer, RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
 import { DemoPage } from '@/features/demo/DemoPage'
+import { NotificationsRoute } from '@/features/notifications/NotificationsRoute'
 import { TicketRoute } from '@/features/ticket-detail/TicketRoute'
 import { QueueRoute } from '@/features/tickets/QueueRoute'
 
@@ -43,7 +44,7 @@ export const routes: RouteObject[] = [
           { path: 'kb/:id', element: <Placeholder title="Article" /> },
           { path: 'admin', element: <Navigate to="organization" replace /> },
           { path: 'admin/:section', element: <Placeholder title="Admin: :section" /> },
-          { path: 'notifications', element: <Placeholder title="Notifications" /> },
+          { path: 'notifications', element: <NotificationsRoute /> },
         ],
       },
       {

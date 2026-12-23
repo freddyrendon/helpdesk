@@ -19,4 +19,5 @@ export const keys = {
   categories: () => ['categories'] as const,
   tags: () => ['tags'] as const,
   users: () => ['users'] as const,
+  notifications: () => ['notifications'] as const,
 }

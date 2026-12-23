@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { AppConfig, TicketList } from '@/lib/types'
+import type { AppConfig, NotificationList, TicketList } from '@/lib/types'
 import { directoryFor, ticketDetailFor } from './fixtures'
 
 /** Default API handlers shared by every test. Feature tasks add theirs here. */
@@ -22,4 +22,7 @@ export const handlers = [
   http.get('*/api/v1/categories', () => HttpResponse.json({ categories: [] })),
   http.get('*/api/v1/tags', () => HttpResponse.json({ tags: [] })),
   http.get('*/api/v1/directory/users', () => HttpResponse.json(directoryFor([]))),
+  http.get('*/api/v1/notifications', () =>
+    HttpResponse.json<NotificationList>({ notifications: [], meta: { unread_count: 0 } }),
+  ),
 ]

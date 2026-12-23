@@ -1,4 +1,13 @@
-import type { DirectoryUser, DirectoryUsers, Me, Message, Role, Ticket, TicketDetail } from '@/lib/types'
+import type {
+  DirectoryUser,
+  DirectoryUsers,
+  Me,
+  Message,
+  Notification,
+  Role,
+  Ticket,
+  TicketDetail,
+} from '@/lib/types'
 
 export const PERSONA_NAMES: Record<Role, string> = {
   admin: 'Alex Morgan',
@@ -105,3 +114,15 @@ export const directoryFor = (users: DirectoryUser[]): DirectoryUsers => ({
   users,
   meta: { page: 1, pages: 1, count: users.length },
 })
+
+export function notificationFor(id: number, overrides: Partial<Notification> = {}): Notification {
+  return {
+    id,
+    kind: 'assigned',
+    data: { actor: { id: 2, name: 'Priya Shah' } },
+    read_at: null,
+    created_at: '2026-12-21T12:00:00Z',
+    ticket: { number: 1000 + id, subject: `Ticket subject ${1000 + id}` },
+    ...overrides,
+  }
+}

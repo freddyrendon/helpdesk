@@ -1,6 +1,6 @@
-import { BarChart3, Bell, BookOpen, Inbox, Menu, Settings } from 'lucide-react'
+import { BarChart3, BookOpen, Inbox, Menu, Settings } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet } from 'react-router'
 import { BrandMark } from '@/components/Brand'
 import { CommandPalette, CommandPaletteButton } from '@/components/CommandPalette'
 import { SkipLink } from '@/components/SkipLink'
@@ -14,6 +14,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@/components/ui/sheet'
+import { Bell } from '@/features/notifications/Bell'
 import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
@@ -91,11 +92,7 @@ export function AppShell({ roleSwitcher }: { roleSwitcher?: ReactNode }) {
           <MobileNav />
           <div className="flex-1" />
           <CommandPaletteButton />
-          <Button asChild variant="ghost" size="icon">
-            <Link to="/app/notifications" aria-label="Notifications">
-              <Bell aria-hidden />
-            </Link>
-          </Button>
+          <Bell />
           <ThemeToggle />
           {roleSwitcher}
         </header>
