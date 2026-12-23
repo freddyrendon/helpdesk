@@ -87,7 +87,7 @@ RSpec.describe NotifyJob, type: :job do
     [ dana, agent ].each { |member| team.team_memberships.create!(user: member) }
 
     perform_enqueued_jobs(only: NotifyJob) do
-      TicketUpdater.create(organization, { subject: "VPN down", requester: customer, team_id: team.id }, actor: agent)
+      TicketUpdater.create(organization, { subject: "VPN down", description: "Details", requester: customer, team_id: team.id }, actor: agent)
     end
 
     expect(Notification.pluck(:user_id, :kind)).to eq([ [ dana.id, "new_ticket" ] ])

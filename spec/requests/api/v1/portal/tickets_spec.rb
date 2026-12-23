@@ -88,6 +88,21 @@ RSpec.describe "Customer portal tickets", type: :request do
                                              channel: "web", priority: "high")
     end
 
+    it "requires a description, on the portal and on the staff endpoint" do
+      [ [ customer, base ], [ agent, "/api/v1/tickets" ] ].each do |user, path|
+        reset!
+        sign_in_as(user)
+        params = { subject: "Broken", requester_id: (customer.id if user.staff?) }.compact
+
+        [ params, params.merge(description: nil), params.merge(description: "  ") ].each do |body|
+          post path, params: body, as: :json
+          expect(response).to have_http_status(:unprocessable_content), "#{path} #{body}"
+          expect(json["errors"]).to eq([ "Description can't be blank" ])
+        end
+      end
+      expect(Ticket.count).to eq(0)
+    end
+
     it "rejects urgent priority and another organization's category" do
       sign_in_as(customer)
 

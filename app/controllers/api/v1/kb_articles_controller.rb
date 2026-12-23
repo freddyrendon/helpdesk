@@ -9,7 +9,7 @@ module Api
         articles = policy_scope(Current.organization.kb_articles).includes(:kb_category, :author)
         articles = articles.where(status: params[:status].to_s) if params[:status].present?
         articles = articles.where(kb_category_id: params[:kb_category_id].to_s) if params[:kb_category_id].present?
-        @articles = params[:q].present? ? articles.search(params[:q].to_s) : articles.order(updated_at: :desc, id: :desc)
+        @articles = params[:q].present? ? articles.search(params[:q].to_s.first(200)) : articles.order(updated_at: :desc, id: :desc)
       end
 
       def show

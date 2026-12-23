@@ -12,7 +12,7 @@ RSpec.describe AutomationRunner do
   end
 
   def open_ticket(**attributes)
-    TicketUpdater.create(organization, { subject: "Help", requester: customer, **attributes }, actor: customer)
+    TicketUpdater.create(organization, { subject: "Help", description: "Details", requester: customer, **attributes }, actor: customer)
   end
 
   def applied(ticket)

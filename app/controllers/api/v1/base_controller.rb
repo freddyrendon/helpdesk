@@ -33,7 +33,8 @@ module Api
       end
       # A concurrent write won a race that the model validations could not see.
       rescue_from ActiveRecord::RecordNotUnique do |exception|
-        field = exception.message[/index_\w+_on_(email|slug)/, 1]
+        # Index names end in the column: index_users_on_email, ..._on_organization_id_and_slug.
+        field = exception.message[/index_\w+_(?:on|and)_(email|slug)\b/, 1]
         render json: { errors: [ "#{field&.capitalize || 'Record'} has already been taken" ] },
                status: :unprocessable_content
       end

@@ -72,7 +72,7 @@ RSpec.describe TicketActivity do
 
   it "announces new tickets to the organization stream" do
     expect {
-      TicketUpdater.create(organization, { subject: "Printer jam", requester: customer }, actor: customer)
+      TicketUpdater.create(organization, { subject: "Printer jam", description: "Details", requester: customer }, actor: customer)
     }.to have_broadcasted_to(org_stream).exactly(:once).with { |payload|
       expect(payload["type"]).to eq("ticket.created")
       expect(payload["ticket"]).to include("subject" => "Printer jam", "tags" => [])

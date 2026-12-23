@@ -68,18 +68,18 @@ RSpec.describe "Tickets API", type: :request do
           team_id: { type: :integer, description: "Staff only" },
           tags: { type: :array, items: { type: :string }, description: "Staff only" }
         },
-        required: %w[subject]
+        required: %w[subject description]
       }
 
       response "201", "created" do
-        let(:body) { { subject: "VPN down", requester_id: customer.id, priority: "high" } }
+        let(:body) { { subject: "VPN down", description: "No route", requester_id: customer.id, priority: "high" } }
 
         schema type: :object, properties: { ticket: { "$ref" => "#/components/schemas/ticket_detail" } }
         run_test!
       end
 
       response "422", "invalid" do
-        let(:body) { { subject: "", requester_id: customer.id } }
+        let(:body) { { subject: "", description: "Details", requester_id: customer.id } }
 
         schema "$ref" => "#/components/schemas/errors"
         run_test!

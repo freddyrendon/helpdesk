@@ -78,6 +78,7 @@ class Ticket < ApplicationRecord
                                              saved_change_to_requester_id? }
 
   validates :subject, presence: true, length: { maximum: 200 }
+  validates :description, presence: true
   validates :csat_score, inclusion: { in: 1..5 }, allow_nil: true
   # Checked on change only, so a later role change or deactivation never locks old tickets.
   validate :requester_is_a_customer, if: :will_save_change_to_requester_id?

@@ -74,6 +74,31 @@ RSpec.describe "Staff knowledge base", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
     end
 
+    it "names the slug when a concurrent write wins the race for it" do
+      sign_in_as(lead)
+      category = create(:kb_category, organization: organization)
+      other = create(:kb_category, organization: organization)
+      article_id, taken = draft.id, published.slug
+      # The other request commits between validation and insert.
+      allow_any_instance_of(ActiveRecord::Validations::UniquenessValidator).to receive(:validate_each)
+
+      patch "/api/v1/kb_articles/#{article_id}", params: { slug: taken }, as: :json
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json["errors"]).to eq([ "Slug has already been taken" ])
+
+      patch "/api/v1/kb_categories/#{other.id}", params: { slug: category.slug }, as: :json
+      expect(json["errors"]).to eq([ "Slug has already been taken" ])
+    end
+
+    it "searches with only the first 200 characters of q" do
+      published
+      sign_in_as(agent)
+
+      get "/api/v1/kb_articles", params: { q: "Live#{' ' * 200}nomatch" }
+
+      expect(json["articles"].pluck("title")).to eq([ "Live one" ])
+    end
+
     it "rejects an unknown status" do
       sign_in_as(lead)
 

@@ -381,6 +381,7 @@ paths:
                   description: Staff only
               required:
               - subject
+              - description
   "/api/v1/tickets/{number}":
     parameters:
     - name: number

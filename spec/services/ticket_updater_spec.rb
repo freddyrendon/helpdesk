@@ -21,7 +21,7 @@ RSpec.describe TicketUpdater do
     end
 
     it "applies initial tags" do
-      created = described_class.create(organization, { subject: "Help", requester: customer, tags: %w[VIP billing] },
+      created = described_class.create(organization, { subject: "Help", description: "Details", requester: customer, tags: %w[VIP billing] },
                                        actor: agent)
 
       expect(created.tags.pluck(:name)).to contain_exactly("vip", "billing")
@@ -29,7 +29,7 @@ RSpec.describe TicketUpdater do
 
     it "raises on invalid attributes and leaves nothing behind" do
       expect {
-        described_class.create(organization, { subject: "", requester: customer }, actor: customer)
+        described_class.create(organization, { subject: "", description: "Details", requester: customer }, actor: customer)
       }.to raise_error(ActiveRecord::RecordInvalid)
       expect([ Ticket.count, TicketEvent.count ]).to eq([ 0, 0 ])
     end

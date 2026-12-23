@@ -90,7 +90,7 @@ RSpec.describe SlaCalculator do
       organization.sla_policies.find_by!(priority: "urgent").update!(resolution_minutes: 5760)
 
       ticket = travel_to(chicago("2026-12-21 08:00")) do
-        TicketUpdater.create(organization, { subject: "Down", requester: customer, priority: "urgent" },
+        TicketUpdater.create(organization, { subject: "Down", description: "Details", requester: customer, priority: "urgent" },
                              actor: customer)
       end
 
@@ -106,7 +106,7 @@ RSpec.describe SlaCalculator do
 
     it "sets due dates on create and recomputes them from created_at when the priority changes" do
       ticket = travel_to(chicago("2026-12-21 10:00")) do
-        TicketUpdater.create(organization, { subject: "Down", requester: customer }, actor: customer)
+        TicketUpdater.create(organization, { subject: "Down", description: "Details", requester: customer }, actor: customer)
       end
       expect(ticket).to have_attributes(first_response_due_at: chicago("2026-12-22 10:00"),
                                         resolution_due_at: chicago("2026-12-29 10:00"))
@@ -123,7 +123,7 @@ RSpec.describe SlaCalculator do
     end
 
     it "leaves due dates alone on other changes" do
-      ticket = TicketUpdater.create(organization, { subject: "Down", requester: customer }, actor: customer)
+      ticket = TicketUpdater.create(organization, { subject: "Down", description: "Details", requester: customer }, actor: customer)
       due = ticket.first_response_due_at
 
       travel 2.hours do
@@ -136,7 +136,7 @@ RSpec.describe SlaCalculator do
     it "does not raise for an organization without policies" do
       organization.sla_policies.delete_all
 
-      ticket = TicketUpdater.create(organization, { subject: "Down", requester: customer, priority: "high" },
+      ticket = TicketUpdater.create(organization, { subject: "Down", description: "Details", requester: customer, priority: "high" },
                                     actor: customer)
 
       expect(ticket).to have_attributes(sla_policy_id: nil, first_response_due_at: nil, resolution_due_at: nil)
@@ -191,7 +191,7 @@ RSpec.describe SlaCalculator do
     it "is met for a responded ticket after it is solved within its targets" do
       organization.install_defaults!
       ticket = travel_to(now - 4.hours) do
-        TicketUpdater.create(organization, { subject: "Down", requester: customer, priority: "urgent" },
+        TicketUpdater.create(organization, { subject: "Down", description: "Details", requester: customer, priority: "urgent" },
                              actor: customer)
       end
       travel_to(now - 3.hours) { TicketUpdater.new(ticket, actor: agent).add_message(body: "On it", status: "solved") }

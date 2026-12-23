@@ -164,7 +164,7 @@ RSpec.describe "Tickets", type: :request do
       team = create(:team, organization: organization)
       sign_in_as(agent)
 
-      post "/api/v1/tickets", params: { subject: "Phoned in", requester_id: customer.id, channel: "phone",
+      post "/api/v1/tickets", params: { subject: "Phoned in", description: "Details", requester_id: customer.id, channel: "phone",
                                         priority: "urgent", assignee_id: agent.id, team_id: team.id,
                                         tags: %w[vip] }, as: :json
 
@@ -176,11 +176,11 @@ RSpec.describe "Tickets", type: :request do
     it "requires staff to name a requester in their own organization" do
       sign_in_as(agent)
 
-      post "/api/v1/tickets", params: { subject: "No requester" }, as: :json
+      post "/api/v1/tickets", params: { subject: "No requester", description: "Details" }, as: :json
       expect(response).to have_http_status(:unprocessable_content)
       expect(json["errors"]).to eq([ "Requester must exist" ])
 
-      post "/api/v1/tickets", params: { subject: "Foreign", requester_id: create(:user).id }, as: :json
+      post "/api/v1/tickets", params: { subject: "Foreign", description: "Details", requester_id: create(:user).id }, as: :json
       expect(response).to have_http_status(:not_found)
     end
   end
@@ -190,19 +190,19 @@ RSpec.describe "Tickets", type: :request do
       teammate = create(:user, :agent, organization: organization)
       sign_in_as(agent)
 
-      post "/api/v1/tickets", params: { subject: "Dump", requester_id: customer.id, assignee_id: teammate.id }, as: :json
+      post "/api/v1/tickets", params: { subject: "Dump", description: "Details", requester_id: customer.id, assignee_id: teammate.id }, as: :json
 
       expect(response).to have_http_status(:forbidden)
       expect(organization.tickets.count).to eq(0)
 
-      post "/api/v1/tickets", params: { subject: "Mine", requester_id: customer.id, assignee_id: agent.id }, as: :json
+      post "/api/v1/tickets", params: { subject: "Mine", description: "Details", requester_id: customer.id, assignee_id: agent.id }, as: :json
       expect(response).to have_http_status(:created)
     end
 
     it "lets a lead create a ticket assigned to anyone" do
       sign_in_as(create(:user, :lead, organization: organization))
 
-      post "/api/v1/tickets", params: { subject: "Yours", requester_id: customer.id, assignee_id: agent.id }, as: :json
+      post "/api/v1/tickets", params: { subject: "Yours", description: "Details", requester_id: customer.id, assignee_id: agent.id }, as: :json
 
       expect(response).to have_http_status(:created)
     end
@@ -210,7 +210,7 @@ RSpec.describe "Tickets", type: :request do
     it "returns 404 when the requester is a staff member of the organization" do
       sign_in_as(agent)
 
-      post "/api/v1/tickets", params: { subject: "Self", requester_id: agent.id }, as: :json
+      post "/api/v1/tickets", params: { subject: "Self", description: "Details", requester_id: agent.id }, as: :json
 
       expect(response).to have_http_status(:not_found)
     end
