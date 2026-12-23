@@ -102,11 +102,11 @@ Swagger UI is served at `/api-docs` (source: `swagger/`).
   can therefore read members' password-reset and invitation links there, and use
   them. Do not rely on this deployment for accounts whose admins you do not trust;
   swap the `:outbox` delivery method for a real provider first.
-- **Demo sandboxes** are private to the visitor, capped in number and purged after
-  24 idle hours. Do not put anything real in one.
+- **Demo sandboxes** are private to the visitor, capped in number and upload size,
+  and purged after 24 idle hours. Do not put anything real in one.
 - **AI assist is off in the public demo** (no API key). With a key set, ticket
-  text is sent to the Claude API when a staff member asks for a summary,
-  suggestion.
+  text is sent to the Claude API when a staff member asks for a summary
+  or a suggested reply.
 - Sessions are HTTP-only cookies with CSRF protection; sign-in, demo, password and
   invitation endpoints are rate limited per client IP (see
   `lib/cloudflare_ips.rb` for how that IP is found behind proxies).

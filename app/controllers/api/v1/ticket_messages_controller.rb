@@ -2,6 +2,7 @@ module Api
   module V1
     class TicketMessagesController < BaseController
       include UploadedAttachments
+      include MessageRateLimit
 
       before_action :set_ticket
 

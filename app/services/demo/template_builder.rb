@@ -21,6 +21,7 @@ module Demo
     STAFF_DOMAIN = "acmecloud.example".freeze
     CONTENT = Rails.root.join("db/demo")
     MAX_MESSAGES = 7 # after the description, so threads are 1 to 8 posts long
+    CLOSE_AFTER = 3.days # solved tickets are not closed sooner than this
 
     TEAMS = {
       "Support" => "Front-line help for every customer: accounts, how-tos and feature requests.",
@@ -274,6 +275,7 @@ module Demo
         rate(plans)
         plan_breaches(plans)
         plans.each { |plan| schedule(plan) }
+        anchor_newest(plans)
         plans.sort_by! { |plan| plan[:created_at] }
         plans.each.with_index(1) { |plan, offset| plan[:number] = organization.ticket_sequence + offset }
         plans.each { |plan| write_conversation(plan) }
@@ -395,8 +397,7 @@ module Demo
 
         12.times do
           plan[:created_at] = business_time(now - age.days, random)
-          plan[:first_response_due_at] = SlaCalculator.add_business_minutes(organization, plan[:created_at], policy.first_response_minutes)
-          plan[:resolution_due_at] = SlaCalculator.add_business_minutes(organization, plan[:created_at], policy.resolution_minutes)
+          set_targets(plan)
           break if targets_fit?(plan)
 
           age *= plan[:breach] ? 1.6 : 0.5
@@ -405,13 +406,47 @@ module Demo
         plan_progress(plan, random)
       end
 
+      def set_targets(plan)
+        policy = @policies.fetch(plan[:priority])
+        %i[first_response resolution].each do |kind|
+          plan[:"#{kind}_due_at"] =
+            SlaCalculator.add_business_minutes(organization, plan[:created_at], policy.public_send(:"#{kind}_minutes"))
+        end
+      end
+
+      # SandboxCloner moves every time so that the newest ticket lands
+      # NEWEST_TICKET_AGE ago. Making one ticket exactly that old keeps the rest of
+      # the history, which runs up to now, out of a sandbox's future.
+      def anchor_newest(plans)
+        quiet = plans.select { |plan| plan[:status] == "new" && !plan[:breach] && plan[:thread_roll] >= 0.3 }
+        newest = quiet.max_by { |plan| plan[:created_at] }
+        newest[:created_at] = now - SandboxCloner::NEWEST_TICKET_AGE
+        set_targets(newest)
+      end
+
+      # `planned`, or, where that has not happened yet, a moment between `from`
+      # and a little while ago. Clamping instead would pile history up at "now".
+      def by_now(planned, from, random)
+        latest = recently(from, random)
+        planned <= latest ? planned : from + ((latest - from) * random.rand)
+      end
+
+      # Five minutes to three hours ago, but no earlier than `from`.
+      def recently(from, random) = [ now - random.rand(5..180).minutes, from ].max
+
       # Most tickets arrive in working hours on weekdays.
       def business_time(time, random)
         time = time.in_time_zone(organization.time_zone)
         time -= 2.days if time.saturday? && random.rand < 0.7
         time -= 2.days if time.sunday? && random.rand < 0.7
-        time = time.change(hour: random.rand(8..17), min: random.rand(60)) if random.rand < 0.8
-        [ time, now - 20.minutes - random.rand(0..900).seconds ].min.utc
+        # A time of day drawn outright, not inherited from `now`: otherwise two builds
+        # seconds apart could order tickets, and so number them, differently.
+        hours = random.rand < 0.8 ? 8..17 : 0..23
+        time = time.change(hour: random.rand(hours), min: random.rand(60), sec: random.rand(60))
+        # A time still to come moves back from the start of the hour, not from `now`, for the same reason.
+        latest = (now - 20.minutes).beginning_of_hour
+        time = latest - random.rand(8.hours.to_i).seconds if time > latest
+        time.utc
       end
 
       def targets_fit?(plan)
@@ -429,22 +464,27 @@ module Demo
         return if plan[:status] == "new"
 
         first_due = plan[:first_response_due_at]
-        plan[:first_responded_at] =
-          if plan[:breach] == :first_response then first_due + random.rand(30..480).minutes
-          else created + ((first_due - created) * random.rand(0.05..0.7))
-          end
-        plan[:first_responded_at] = [ plan[:first_responded_at], now - 10.minutes ].min
+        planned = if plan[:breach] == :first_response then first_due + random.rand(30..480).minutes
+        else created + ((first_due - created) * random.rand(0.05..0.7))
+        end
+        plan[:first_responded_at] = by_now(planned, created, random)
         return unless %w[solved closed].include?(plan[:status])
 
         resolution_due = plan[:resolution_due_at]
         responded = plan[:first_responded_at]
-        plan[:solved_at] =
-          if plan[:breach] == :resolution then resolution_due + random.rand(1..30).hours
-          else responded + ([ resolution_due - responded, 1.hour ].max * random.rand(0.15..0.9))
-          end
-        plan[:solved_at] = [ plan[:solved_at], now - 5.minutes ].min
-        plan[:closed_at] = [ plan[:solved_at] + random.rand(3.0..5.0).days, now - 1.minute ].min if plan[:status] == "closed"
-        plan[:csat_at] = [ plan[:solved_at] + random.rand(1..20).hours, now - 1.minute ].min if plan[:csat]
+        planned = if plan[:breach] == :resolution then resolution_due + random.rand(1..30).hours
+        else responded + ([ resolution_due - responded, 1.hour ].max * random.rand(0.15..0.9))
+        end
+        plan[:solved_at] = by_now(planned, responded, random)
+        plan_aftermath(plan, random)
+      end
+
+      # Closing and rating, both after the resolution (and its thank-you, seconds later).
+      def plan_aftermath(plan, random)
+        after = plan[:solved_at] + 1.minute
+        plan[:status] = "solved" if plan[:status] == "closed" && plan[:solved_at] > now - CLOSE_AFTER
+        plan[:closed_at] = by_now(after + random.rand(3.0..5.0).days, after, random) if plan[:status] == "closed"
+        plan[:csat_at] = by_now(after + random.rand(1..20).hours, after, random) if plan[:csat]
       end
 
       # The ticket's replies, authors and times, cut to fit its status.
@@ -495,8 +535,10 @@ module Demo
         return [] if steps.empty?
 
         random = plan[:random]
-        start = plan[:first_responded_at] || (plan[:created_at] + ((now - plan[:created_at]) * 0.6))
-        finish = plan[:solved_at] || (start + ((now - 5.minutes - start) * random.rand(0.5..0.95)))
+        created = plan[:created_at]
+        start = plan[:first_responded_at] ||
+                (created + ((recently(created, random) - created) * random.rand(0.3..1.0)))
+        finish = plan[:solved_at] || (start + ((recently(start, random) - start) * random.rand(0.3..1.0)))
         finish = [ finish, start + 1.minute ].max
         steps.each_with_index.map do |step, index|
           at = index.zero? ? start : start + ((finish - start) * (index.fdiv(steps.size - 1)))

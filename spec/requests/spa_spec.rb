@@ -49,7 +49,7 @@ RSpec.describe "SPA fallback", type: :request do
     %w[/accept-invite /reset-password].each do |path|
       get path, params: { token: "secret" }, headers: { "Accept" => "text/html" }
 
-      expect(response.headers["Referrer-Policy"]).to eq("strict-origin"), path
+      expect(response.headers["Referrer-Policy"]).to eq("no-referrer"), path
     end
   end
 

@@ -27,7 +27,9 @@ export default defineConfig({
   },
   webServer: {
     command: [
-      'bin/rails db:prepare demo:rebuild',
+      // schema:load, not db:prepare: that would seed the template only for
+      // demo:rebuild to build it again.
+      'bin/rails db:create db:schema:load demo:rebuild',
       `exec bin/rails server -p ${PORT} -P tmp/pids/e2e.pid`,
     ].join(' && '),
     cwd: '..',

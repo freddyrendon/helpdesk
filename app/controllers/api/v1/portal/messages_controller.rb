@@ -4,6 +4,7 @@ module Api
       # A customer's reply: always public, never changes the status by itself.
       class MessagesController < CustomerController
         include UploadedAttachments
+        include MessageRateLimit
 
         before_action :set_ticket
 

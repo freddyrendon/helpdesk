@@ -117,6 +117,34 @@ RSpec.describe Demo::TemplateBuilder do
     expect(attachments.count).to be_between(3, 20)
   end
 
+  # SandboxCloner lands the newest ticket 5 minutes ago and moves everything with
+  # it, so nothing may be later than that ticket by more, or it lands in the future.
+  it "keeps its whole history within what a sandbox shows as the past" do
+    limit = tickets.maximum(:created_at) + SandboxCloner::NEWEST_TICKET_AGE
+    latest = %i[updated_at last_activity_at first_responded_at solved_at closed_at].to_h do |column|
+      [ column, tickets.maximum(column) ]
+    end
+    latest[:messages] = TicketMessage.where(ticket: tickets).maximum(:created_at)
+    latest[:events] = TicketEvent.where(ticket: tickets).maximum(:created_at)
+    latest[:notifications] = template.notifications.maximum(:created_at)
+
+    expect(latest.select { |_name, time| time > limit }).to be_empty
+  end
+
+  it "opens the queue on a natural mix of recent work, at varied times" do
+    newest = tickets.maximum(:created_at)
+    first_screen = tickets.order(updated_at: :desc, id: :desc).limit(20).to_a
+
+    expect(first_screen.count { |ticket| %w[new open pending].include?(ticket.status) }).to be >= 12
+    expect(first_screen.count { |ticket| ticket.updated_at > newest - 10.minutes }).to be <= 4
+    expect(first_screen.map { |ticket| ticket.updated_at.change(sec: 0) }.uniq.size).to be >= 15
+  end
+
+  it "closes only tickets solved days ago" do
+    expect(tickets.where(status: "closed", solved_at: 3.days.ago..)).to be_empty
+    expect(tickets.where(status: "closed", closed_at: nil)).to be_empty
+  end
+
   it "keeps search working" do
     expect(tickets.search("invoice")).to exist
   end

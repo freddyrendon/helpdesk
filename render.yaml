@@ -19,6 +19,11 @@ services:
       # The service's public host name, e.g. helpdesk-ab12.onrender.com.
       - key: APP_HOST
         sync: false
-      # A sandbox takes about 4 MB; this keeps them well inside Neon's free storage.
+      # Sized for Neon's free 0.5 GB: 80 sandboxes of about 4 MB, plus at most
+      # 100 MB of uploads across all of them (20 MB each).
       - key: DEMO_MAX_SANDBOXES
         value: "80"
+      - key: DEMO_SANDBOX_ATTACHMENT_BYTES
+        value: "20971520"
+      - key: DEMO_ATTACHMENT_BYTES
+        value: "104857600"

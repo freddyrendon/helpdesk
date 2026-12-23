@@ -1,2 +1,2 @@
 [tools]
-ruby = "3.4"
+ruby = "3.4.13" # keep .ruby-version and the Dockerfile's RUBY_VERSION the same

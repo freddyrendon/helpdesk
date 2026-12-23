@@ -9,7 +9,7 @@ class SpaController < ActionController::API
     return head :not_found unless index.file?
 
     # Never let the token travel in a Referer header.
-    response.headers["Referrer-Policy"] = "strict-origin" if TOKEN_PATHS.include?(request.path.downcase.chomp("/"))
+    response.headers["Referrer-Policy"] = "no-referrer" if TOKEN_PATHS.include?(request.path.downcase.chomp("/"))
     response.headers["Cache-Control"] = "no-cache"
     render body: index.read, content_type: "text/html; charset=utf-8"
   end

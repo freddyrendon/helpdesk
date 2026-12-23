@@ -62,7 +62,7 @@ Rails.application.configure do
 
   # The public host name, for the links in mail. Required, so a deploy without it
   # fails at boot instead of emailing dead links; image builds boot without one.
-  app_host = ENV["APP_HOST"].to_s.delete_prefix("https://").chomp("/").presence
+  app_host = ENV["APP_HOST"].to_s.sub(%r{\A[a-z]+://}i, "").chomp("/").presence
   app_host ||= "localhost" if ENV["SECRET_KEY_BASE_DUMMY"]
   raise "APP_HOST is required in production, e.g. APP_HOST=helpdesk.onrender.com" unless app_host
 

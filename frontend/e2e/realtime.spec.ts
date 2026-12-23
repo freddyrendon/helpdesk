@@ -26,7 +26,7 @@ test("an agent sees a customer's reply without reloading", async ({ browser }) =
   await expect(customer).toHaveURL(/\/tickets\/\d+$/)
   const number = customer.url().split('/').pop()!
 
-  // The presence channel tells us the agent's page is subscribed before the reply is sent.
+  // Send the reply only once TicketChannel has confirmed the agent's page is subscribed.
   const subscribed = new Promise<void>((resolve) => {
     agent.on('websocket', (socket) =>
       socket.on('framereceived', ({ payload }) => {

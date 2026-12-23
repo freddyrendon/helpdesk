@@ -13,3 +13,7 @@ test:
 
 production:
   <<: *default
+  store_options:
+    # The cache (rate limit counters, mostly) shares the small free database.
+    max_size: <%= 32.megabytes %>
+    namespace: <%= Rails.env %>
