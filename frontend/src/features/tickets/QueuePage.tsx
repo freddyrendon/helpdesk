@@ -33,10 +33,13 @@ export default function QueuePage() {
   const own = filtersFromParams(params)
   const filters: Filters = Object.keys(own).length || !view ? own : filtersFromView(view)
   const page = Math.max(1, Number(params.get('page')) || 1)
-  const ready = !viewId || Object.keys(own).length > 0 || !views.isLoading
+  // A link to a view is only as good as the view: never stand in every ticket for it.
+  const unresolved = Boolean(viewId) && !Object.keys(own).length && !view
+  const ready = !unresolved
   const tickets = useTickets(filters, page, ready)
-  const rows = tickets.data?.tickets ?? []
-  const meta = tickets.data?.meta
+  // Placeholder rows from the previous list must not be acted on under a missing view.
+  const rows = (ready && tickets.data?.tickets) || []
+  const meta = ready ? tickets.data?.meta : undefined
 
   // Selection, cursor and announced tickets belong to the list being looked at.
   const listKey = queryString(filters, { page })
@@ -56,6 +59,9 @@ export default function QueuePage() {
     ? state.cursor
     : rows[0]?.number
   const chosen = rows.filter((ticket) => selected.has(ticket.number))
+  const others = can('bulk_assign_any')
+    ? 0
+    : chosen.filter((ticket) => ticket.assignee && ticket.assignee.id !== me?.user.id).length
 
   const [dialog, setDialog] = useState<'new' | 'save' | 'help'>()
   const close = () => setDialog(undefined)
@@ -69,16 +75,29 @@ export default function QueuePage() {
   })
   const change = useCallback(
     (changes: Filters, options?: { replace?: boolean }) =>
-      setParams(queryString({ ...latest.current, ...changes } as Filters).replace(/%2C/g, ','), options),
+      // `edit` tells the search box this navigation came from the filter controls.
+      setParams(queryString({ ...latest.current, ...changes } as Filters).replace(/%2C/g, ','), {
+        ...options,
+        state: { edit: true },
+      }),
     [setParams],
   )
   const clear = () => setParams('')
-  const goToPage = (next: number) =>
-    setParams((current) => {
-      const updated = new URLSearchParams(current)
-      updated.set('page', String(next))
-      return updated
-    })
+  const goToPage = useCallback(
+    (next: number, options?: { replace?: boolean }) =>
+      setParams((current) => {
+        const updated = new URLSearchParams(current)
+        updated.set('page', String(next))
+        return updated
+      }, options),
+    [setParams],
+  )
+
+  // Tickets leaving the list can leave the URL past its last page.
+  const lastPage = !tickets.isPlaceholderData && meta && page > meta.pages ? meta.pages : undefined
+  useEffect(() => {
+    if (lastPage) goToPage(lastPage, { replace: true })
+  }, [lastPage, goToPage])
 
   useLiveTickets((ticket) => {
     if (!me || !matchesFilters(ticket, filters, me.user.id)) return
@@ -106,8 +125,15 @@ export default function QueuePage() {
       selected: new Set(result.failed.map((failure) => failure.number)),
     })),
   )
-  const apply = (changes: BulkChanges, numbers = chosen.map((ticket) => ticket.number)) =>
-    bulk.mutate({ numbers, changes })
+  const apply = (
+    changes: BulkChanges,
+    onSuccess?: () => void,
+    numbers = chosen.map((ticket) => ticket.number),
+  ) =>
+    bulk.mutate(
+      { numbers, changes },
+      { onSuccess: (result) => !result.failed.length && onSuccess?.() },
+    )
 
   const move = (step: number) => {
     if (!rows.length) return
@@ -143,13 +169,16 @@ export default function QueuePage() {
     'a',
     onKey(() => {
       if (!me || bulk.isPending) return
-      if (chosen.length) return apply({ assignee_id: me.user.id })
+      if (chosen.length) {
+        if (others < chosen.length) return apply({ assignee_id: me.user.id })
+        return void toast.error('The selected tickets are assigned to someone else')
+      }
       const ticket = rows.find((each) => each.number === cursor)
       if (!ticket) return
       if (!can('bulk_assign_any') && ticket.assignee && ticket.assignee.id !== me.user.id) {
         return void toast.error(`#${ticket.number} is assigned to ${ticket.assignee.name}`)
       }
-      apply({ assignee_id: me.user.id }, [ticket.number])
+      apply({ assignee_id: me.user.id }, undefined, [ticket.number])
     }),
     { enabled },
   )
@@ -174,6 +203,32 @@ export default function QueuePage() {
   const filtered = Object.keys(filters).length > 0
 
   const content = () => {
+    if (unresolved) {
+      if (views.isFetching) return <TicketTableSkeleton />
+      if (views.isError) {
+        return (
+          <div role="alert">
+            <EmptyState
+              icon={AlertTriangle}
+              title="This view could not be loaded"
+              action={<Button onClick={() => void views.refetch()}>Try again</Button>}
+            />
+          </div>
+        )
+      }
+      return (
+        <EmptyState
+          icon={SearchX}
+          title="View not found"
+          description="It may have been deleted, or it is not shared with you."
+          action={
+            <Button variant="outline" onClick={clear}>
+              Show all tickets
+            </Button>
+          }
+        />
+      )
+    }
     if (tickets.isError && !tickets.data) {
       return (
         <div role="alert">
@@ -224,6 +279,9 @@ export default function QueuePage() {
           views={views.data ?? []}
           activeId={view && !Object.keys(own).length ? view.id : undefined}
           unfiltered={!filtered && !viewId}
+          loading={views.isLoading}
+          failed={views.isError && !views.data}
+          onRetry={() => void views.refetch()}
         />
       </div>
       <section className="min-w-0 flex-1 space-y-3 p-4">
@@ -250,6 +308,7 @@ export default function QueuePage() {
           <BulkBar
             selected={chosen}
             pending={bulk.isPending}
+            others={others}
             onApply={apply}
             onClear={() => setState((current) => ({ ...current, selected: NONE }))}
           />

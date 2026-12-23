@@ -179,6 +179,8 @@ export function useCreateView(onCreated: (view: SavedView) => void) {
   })
 }
 
+const COUNT_THROTTLE_MS = 5_000
+
 /** Patches changed tickets into every cached page in place, and reports new ones. */
 export function useLiveTickets(onCreated: (ticket: Ticket) => void) {
   const client = useQueryClient()
@@ -187,10 +189,29 @@ export function useLiveTickets(onCreated: (ticket: Ticket) => void) {
     latest.current = onCreated
   })
 
-  useEffect(
-    () =>
-      cable.subscribe<OrgMessage>('OrgChannel', {}, ({ type, ticket }) => {
-        void client.invalidateQueries({ queryKey: keys.ticketCounts() })
+  useEffect(() => {
+    // Counts cost a request per view: at most one round per window, plus a trailing one.
+    let timer: number | undefined
+    let stale = false
+    const recount = () => {
+      if (timer !== undefined) {
+        stale = true
+        return
+      }
+      void client.invalidateQueries({ queryKey: keys.ticketCounts() })
+      timer = window.setTimeout(() => {
+        timer = undefined
+        if (!stale) return
+        stale = false
+        recount()
+      }, COUNT_THROTTLE_MS)
+    }
+
+    const unsubscribe = cable.subscribe<OrgMessage>(
+      'OrgChannel',
+      {},
+      ({ type, ticket }) => {
+        recount()
         if (type === 'ticket.created') return latest.current(ticket)
 
         client.setQueriesData<TicketList>({ queryKey: keys.ticketLists() }, (data) =>
@@ -202,7 +223,13 @@ export function useLiveTickets(onCreated: (ticket: Ticket) => void) {
             : data,
         )
         void client.invalidateQueries({ queryKey: keys.ticket(ticket.number) })
-      }),
-    [client],
-  )
+      },
+      () => void client.invalidateQueries({ queryKey: keys.allTickets() }),
+    )
+
+    return () => {
+      window.clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [client])
 }

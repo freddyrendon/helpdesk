@@ -1,5 +1,6 @@
 import { ChevronDown, Search, X } from 'lucide-react'
-import { useEffect, useState, type Ref } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
+import { useLocation } from 'react-router'
 import { NativeSelect } from '@/components/NativeSelect'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,18 +23,23 @@ interface FilterBarProps {
 
 function SearchBox({ value, onSearch, ref }: { value: string; onSearch: (q: string) => void; ref: Ref<HTMLInputElement> }) {
   const [text, setText] = useState(value)
-  const [seen, setSeen] = useState(value)
-  // The URL changed underneath (a saved view, Back): show what it says.
-  if (value !== seen) {
-    setSeen(value)
-    if (value !== text.trim()) setText(value)
+  const location = useLocation()
+  const [seen, setSeen] = useState(location.key)
+  // Clear, a saved view or Back: show what the URL says and forget any pending search.
+  if (location.key !== seen) {
+    setSeen(location.key)
+    if (!(location.state as { edit?: boolean } | null)?.edit) setText(value)
   }
 
+  const search = useRef(onSearch)
+  useEffect(() => {
+    search.current = onSearch
+  })
   useEffect(() => {
     if (text.trim() === value) return
-    const timer = window.setTimeout(() => onSearch(text.trim()), 300)
+    const timer = window.setTimeout(() => search.current(text.trim()), 300)
     return () => window.clearTimeout(timer)
-  }, [text, value, onSearch])
+  }, [text, value])
 
   return (
     <div className="relative w-full sm:w-56">

@@ -47,4 +47,19 @@ describe('cable', () => {
     cable.subscribe('UserChannel', {}, vi.fn())
     expect(second.create).toHaveBeenCalledOnce()
   })
+
+  it('reports a reconnection, not the first connection', () => {
+    const { create } = fakeConsumer()
+    const onReconnect = vi.fn()
+
+    cable.subscribe('OrgChannel', {}, vi.fn(), onReconnect)
+    const mixin = create.mock.calls[0][1] as unknown as {
+      connected: (info: { reconnected: boolean }) => void
+    }
+
+    mixin.connected({ reconnected: false })
+    expect(onReconnect).not.toHaveBeenCalled()
+    mixin.connected({ reconnected: true })
+    expect(onReconnect).toHaveBeenCalledOnce()
+  })
 })

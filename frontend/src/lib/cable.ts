@@ -8,11 +8,18 @@ export const cable = {
     channel: string,
     params: Record<string, string | number>,
     onMessage: (data: T) => void,
+    /** The socket came back: anything broadcast while it was down is lost. */
+    onReconnect?: () => void,
   ): () => void {
     consumer ??= createConsumer('/cable')
     const subscription = consumer.subscriptions.create(
       { channel, ...params },
-      { received: onMessage },
+      {
+        received: onMessage,
+        connected: ({ reconnected }: { reconnected: boolean } = { reconnected: false }) => {
+          if (reconnected) onReconnect?.()
+        },
+      },
     )
     return () => subscription.unsubscribe()
   },

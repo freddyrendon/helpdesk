@@ -11,7 +11,10 @@ const TONES = {
   breached: 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400',
 }
 
-function describe({ sla, status }: Ticket, now: number): [keyof typeof TONES, string] | null {
+/** SlaCalculator's rule: under an hour, or under a quarter of the whole window, is left. */
+const dueSoon = (left: number, window: number) => left < Math.max(3_600_000, window * 0.25)
+
+function describe({ sla, status, created_at }: Ticket, now: number): [keyof typeof TONES, string] | null {
   if (status === 'solved' || status === 'closed') {
     if (sla.state === 'breached') return ['breached', 'Breached']
     return sla.first_response_due_at || sla.resolution_due_at ? ['met', 'Met'] : null
@@ -29,7 +32,8 @@ function describe({ sla, status }: Ticket, now: number): [keyof typeof TONES, st
   if (left < 0) return ['breached', `Overdue ${duration(left)}`]
   // A missed first response stays breached while the resolution clock still runs.
   if (sla.state === 'breached') return ['breached', 'Breached']
-  return [sla.state, `${duration(left)} left`]
+  const soon = dueSoon(left, Date.parse(due) - Date.parse(created_at))
+  return [soon ? 'due_soon' : 'ok', `${duration(left)} left`]
 }
 
 export function SlaBadge({ ticket }: { ticket: Ticket }) {

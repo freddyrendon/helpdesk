@@ -1,7 +1,6 @@
 import { Bookmark, Inbox, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { NativeSelect } from '@/components/NativeSelect'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -13,11 +12,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
 import { errorText } from '@/features/auth/session'
 import { useMe } from '@/features/auth/useMe'
 import { useMediaQuery } from '@/lib/media'
 import type { SavedView } from '@/lib/types'
 import { cn } from '@/lib/utils'
+import { ActionMenu } from './ActionMenu'
 import { useCreateView, useViewCounts, viewFilters } from './api'
 import { filtersForView, type Filters } from './filters'
 
@@ -25,10 +26,16 @@ export function SavedViewsSidebar({
   views,
   activeId,
   unfiltered,
+  loading,
+  failed,
+  onRetry,
 }: {
   views: SavedView[]
   activeId: number | undefined
   unfiltered: boolean
+  loading: boolean
+  failed: boolean
+  onRetry: () => void
 }) {
   const navigate = useNavigate()
   const narrow = useMediaQuery('(max-width: 1023px)')
@@ -45,23 +52,37 @@ export function SavedViewsSidebar({
     })),
   ]
 
+  const status = loading ? (
+    <div role="status" aria-label="Loading saved views" className="space-y-1 p-2">
+      <Skeleton className="h-5 w-full" />
+      <Skeleton className="h-5 w-3/4" />
+    </div>
+  ) : failed ? (
+    <div role="alert" className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
+      <span>Saved views did not load.</span>
+      <Button variant="outline" size="xs" onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  ) : views.length === 0 ? (
+    <p className="px-2 py-1 text-xs text-muted-foreground">No saved views yet.</p>
+  ) : null
+
   if (narrow) {
+    const current = entries.find((entry) => entry.active)
+    const text = (entry: (typeof entries)[number]) =>
+      entry.count === undefined ? entry.name : `${entry.name} (${entry.count})`
     return (
-      <NativeSelect
-        aria-label="View"
-        value={entries.find((entry) => entry.active)?.to ?? ''}
-        onChange={(event) => void navigate(event.target.value)}
-        className="w-full"
-      >
-        <option value="" disabled>
-          Custom filters
-        </option>
-        {entries.map((entry) => (
-          <option key={entry.id} value={entry.to}>
-            {entry.name} {entry.count === undefined ? '' : `(${entry.count})`}
-          </option>
-        ))}
-      </NativeSelect>
+      <div className="space-y-1">
+        <ActionMenu
+          title="View"
+          label={current ? text(current) : 'Custom filters'}
+          options={entries.map((entry) => [entry.to, text(entry)])}
+          onPick={(to) => void navigate(to)}
+          className="w-full"
+        />
+        {status}
+      </div>
     )
   }
 
@@ -83,6 +104,7 @@ export function SavedViewsSidebar({
           <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
         </Link>
       ))}
+      {status}
     </nav>
   )
 }

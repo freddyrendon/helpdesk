@@ -176,7 +176,12 @@ describe('ticket queue', () => {
   it('patches updated tickets in place and holds new ones behind a pill', async () => {
     setup()
     await row(1001)
-    expect(cable.subscribe).toHaveBeenCalledWith('OrgChannel', {}, expect.any(Function))
+    expect(cable.subscribe).toHaveBeenCalledWith(
+      'OrgChannel',
+      {},
+      expect.any(Function),
+      expect.any(Function),
+    )
 
     push('ticket.updated', ticketFor(1002, { subject: 'Edited live' }))
     expect(await screen.findByRole('link', { name: 'Edited live' })).toBeInTheDocument()
@@ -239,5 +244,148 @@ describe('ticket queue', () => {
         filters: { status: ['open', 'pending'] },
       }),
     )
+  })
+
+  const theirs = { id: 2, name: 'Priya Shah', avatar_color: null }
+
+  it('applies a bulk action only when a menu item is chosen', async () => {
+    const posts: unknown[] = []
+    server.use(
+      http.post('*/api/v1/tickets/bulk', async ({ request }) => {
+        posts.push(await request.json())
+        return HttpResponse.json({ updated: 1, failed: [] })
+      }),
+    )
+    setup()
+    await row(1001)
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select ticket #1001' }))
+
+    screen.getByRole('button', { name: 'Set status' }).focus()
+    await userEvent.keyboard('solved')
+    expect(posts).toEqual([])
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Solved' }))
+
+    await waitFor(() =>
+      expect(posts).toEqual([{ numbers: [1001], changes: { status: 'solved' } }]),
+    )
+  })
+
+  it.each([
+    ['agent', true],
+    ['lead', false],
+  ] as const)('for %s, disables actions on other people tickets: %s', async (role, disabled) => {
+    setup({ role, tickets: [ticketFor(1001, { assignee: theirs }), ticketFor(1002)] })
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select ticket #1001' }))
+    const bar = screen.getByRole('toolbar', { name: 'Bulk actions' })
+
+    for (const name of ['Assign to me', 'Assign', 'Set status', 'Set priority', 'Set team']) {
+      const button = within(bar).getByRole('button', { name })
+      if (disabled) expect(button).toBeDisabled()
+      else expect(button).toBeEnabled()
+    }
+
+    // A mixed selection keeps the actions.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select ticket #1002' }))
+    expect(within(bar).getByRole('button', { name: 'Set status' })).toBeEnabled()
+  })
+
+  it('keeps typed tags when the change fails', async () => {
+    server.use(
+      http.post('*/api/v1/tickets/bulk', () =>
+        HttpResponse.json({ updated: 0, failed: [{ number: 1001, error: 'nope' }] }),
+      ),
+    )
+    setup()
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select ticket #1001' }))
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Tags' }), 'vip{Enter}')
+
+    expect(await screen.findByText('Updated 0, 1 failed')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Tags' })).toHaveValue('vip')
+  })
+
+  it('says a missing view is missing instead of listing everything', async () => {
+    const { router } = setup({ path: '/app/tickets?view=99' })
+
+    expect(await screen.findByRole('heading', { name: 'View not found' })).toBeInTheDocument()
+    expect(screen.getByText('No saved views yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('row', { name: /#1001/ })).not.toBeInTheDocument()
+    expect(listRequests).toEqual([])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show all tickets' }))
+    expect(router.state.location.search).toBe('')
+    expect(await row(1001)).toBeInTheDocument()
+  })
+
+  it('shows saved views loading, then an error with a retry', async () => {
+    setup({ path: '/app/tickets?view=99' })
+    server.use(
+      http.get('*/api/v1/saved_views', () =>
+        HttpResponse.json({ error: 'boom' }, { status: 500 }),
+      ),
+    )
+
+    expect(await screen.findByRole('status', { name: 'Loading saved views' })).toBeInTheDocument()
+    expect(await screen.findByText('Saved views did not load.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'This view could not be loaded' })).toBeInTheDocument()
+  })
+
+  it('drops a pending search when the filters are cleared', async () => {
+    const { router } = setup({ path: '/app/tickets?status=open' })
+    await row(1001)
+
+    await userEvent.type(screen.getByRole('searchbox'), 'printer')
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+
+    expect(router.state.location.search).toBe('')
+    expect(screen.getByRole('searchbox')).toHaveValue('')
+  })
+
+  it('searches after a pause', async () => {
+    const { router } = setup()
+    await row(1001)
+
+    await userEvent.type(screen.getByRole('searchbox'), 'printer')
+
+    await waitFor(() => expect(router.state.location.search).toBe('?q=printer'))
+    expect(screen.getByRole('searchbox')).toHaveValue('printer')
+  })
+
+  it('moves a page past the end back to the last page', async () => {
+    const { router } = setup({ path: '/app/tickets?page=4' })
+
+    await waitFor(() => expect(router.state.location.search).toBe('?page=1'))
+  })
+
+  it('refetches the list when the socket reconnects', async () => {
+    setup()
+    await row(1001)
+    const before = listRequests.length
+    const calls = vi.mocked(cable.subscribe).mock.calls
+
+    act(() => calls[calls.length - 1][3]?.())
+
+    await waitFor(() => expect(listRequests.length).toBeGreaterThan(before))
+  })
+
+  it('recounts views at most once per window of live messages', async () => {
+    let counts = 0
+    setup()
+    server.use(
+      http.get('*/api/v1/tickets', ({ request }) => {
+        if (new URL(request.url).searchParams.get('per_page') === '1') counts += 1
+        return HttpResponse.json({ tickets: TICKETS, meta: { page: 1, pages: 1, count: 3 } })
+      }),
+    )
+    await row(1001)
+    await waitFor(() => expect(counts).toBe(1))
+
+    for (let index = 0; index < 5; index += 1) push('ticket.updated', ticketFor(1001))
+
+    await waitFor(() => expect(counts).toBe(2))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(counts).toBe(2)
   })
 })

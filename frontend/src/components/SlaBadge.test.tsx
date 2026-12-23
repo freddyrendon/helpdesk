@@ -40,4 +40,20 @@ describe('SlaBadge', () => {
 
     expect(screen.getByText('2h 5m left')).toBeInTheDocument()
   })
+
+  it('turns due soon as the clock reaches it, whatever the server last said', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-22T12:00:00Z') })
+    const sla = {
+      first_response_due_at: null,
+      resolution_due_at: '2026-12-22T13:00:30Z',
+      state: 'ok' as const,
+    }
+    render(<SlaBadge ticket={ticketFor(1, { sla, created_at: '2026-12-22T11:00:00Z' })} />)
+    const badge = () => screen.getByText(/left$/)
+    expect(badge().className).not.toContain('amber')
+
+    act(() => vi.advanceTimersByTime(60_000))
+
+    expect(badge().className).toContain('amber')
+  })
 })
