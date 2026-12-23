@@ -22,10 +22,11 @@ const SECTIONS = [
   { path: 'business-hours', label: 'Business hours', Section: BusinessHoursSection },
   { path: 'categories', label: 'Categories & tags', Section: CategoriesTagsSection },
   // Leads write shared responses too.
-  { path: 'canned', label: 'Canned responses', Section: CannedSection, leadsEdit: true },
+  { path: 'canned', label: 'Canned responses', Section: CannedSection, noBanner: true },
   { path: 'automations', label: 'Automations', Section: AutomationsSection },
-  { path: 'audit', label: 'Audit log', Section: AuditSection },
-  { path: 'outbox', label: 'Outbox', Section: OutboxSection },
+  // Nothing to edit on these two, so nothing to explain.
+  { path: 'audit', label: 'Audit log', Section: AuditSection, noBanner: true },
+  { path: 'outbox', label: 'Outbox', Section: OutboxSection, noBanner: true },
 ]
 
 export function AdminLayout() {
@@ -60,7 +61,7 @@ export function AdminLayout() {
             <EmptyState title="Page not found" description="There is no such settings screen." />
           ) : (
             <>
-              {!canManage && !current.leadsEdit && (
+              {!canManage && !current.noBanner && (
                 <p
                   role="note"
                   aria-label="Read only"

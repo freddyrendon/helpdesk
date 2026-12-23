@@ -45,9 +45,9 @@ export interface ConditionDraft {
   key: string
   field: ConditionField
   operator: Operator
-  /** The chosen or typed value; comma separated for "is any of" on text. */
+  /** The chosen or typed value; for "is any of" on text, what is not yet a chip. */
   value: string
-  /** The ticks for "is any of" on a fixed set of choices. */
+  /** The ticks or chips of "is any of". */
   values: string[]
 }
 
@@ -99,7 +99,9 @@ export function toDraft(rule?: AutomationRule): RuleDraft {
     trigger: rule.trigger,
     conditions: rule.conditions.map(({ field, operator, value }) => {
       const list = (Array.isArray(value) ? value : [value]).map(String)
-      return { ...newCondition(field), operator, value: list.join(', '), values: list }
+      return operator === 'in'
+        ? { ...newCondition(field), operator, values: list }
+        : { ...newCondition(field), operator, value: list[0] ?? '' }
     }),
     actions: rule.actions.map(({ type, value }: Action) => ({
       ...newAction(type),
@@ -108,10 +110,19 @@ export function toDraft(rule?: AutomationRule): RuleDraft {
   }
 }
 
-function operands({ field, operator, value, values }: ConditionDraft) {
-  if (operator !== 'in') return [value.trim()].filter(Boolean)
-  const list = isText(field) ? value.split(',').map((each) => each.trim()) : values
-  return list.filter(Boolean)
+/** Carries what was chosen across "is" and "is any of". */
+export function withOperator({ operator, value, values }: ConditionDraft, next: Operator) {
+  if (next === 'in') {
+    return { operator: next, value: '', values: operator === 'in' ? values : [value].filter(Boolean) }
+  }
+  return { operator: next, value: operator === 'in' ? (values[0] ?? value) : value, values: [] }
+}
+
+function operands({ operator, value, values }: ConditionDraft) {
+  const typed = value.trim()
+  if (operator !== 'in') return [typed].filter(Boolean)
+  // A value typed but not yet added still counts.
+  return [...new Set([...values, typed])].filter(Boolean)
 }
 
 /** The first thing wrong with a draft, or nothing. */

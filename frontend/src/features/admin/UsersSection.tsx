@@ -69,6 +69,7 @@ function UserList({ users }: { users: User[] }) {
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
   const [deactivating, setDeactivating] = useState<User>()
+  const [demoting, setDemoting] = useState<{ user: User; role: Role }>()
   // Teams list their members.
   const write = useWrite(keys.users(), keys.teams(), keys.me())
   const deactivate = useWrite(keys.users(), keys.teams())
@@ -81,8 +82,16 @@ function UserList({ users }: { users: User[] }) {
   const update = (user: User, json: object) =>
     write.mutate(
       { method: 'PATCH', path: `/users/${user.id}`, json },
-      { onSuccess: () => toast.success(`${user.name} updated`) },
+      {
+        onSuccess: () => toast.success(`${user.name} updated`),
+        onSettled: () => setDemoting(undefined),
+      },
     )
+  // Taking access away asks first. ROLES runs from least to most.
+  const changeRole = (user: User, next: Role) => {
+    if (ROLES.indexOf(next) < ROLES.indexOf(user.role)) setDemoting({ user, role: next })
+    else update(user, { role: next })
+  }
 
   return (
     <>
@@ -142,7 +151,7 @@ function UserList({ users }: { users: User[] }) {
                         aria-label={`Role for ${user.name}`}
                         disabled={locked || write.isPending}
                         value={user.role}
-                        onChange={(e) => update(user, { role: e.target.value })}
+                        onChange={(e) => changeRole(user, e.target.value as Role)}
                       >
                         {ROLES.map((each) => (
                           <option key={each} value={each}>
@@ -186,6 +195,17 @@ function UserList({ users }: { users: User[] }) {
             </TableBody>
           </Table>
         </div>
+      )}
+      {demoting && (
+        <ConfirmDialog
+          title={`Change ${demoting.user.name} to ${label(demoting.role)}?`}
+          description={`They lose what the ${label(demoting.user.role)} role allows.`}
+          confirm="Change role"
+          pending={write.isPending}
+          error={null}
+          onClose={() => setDemoting(undefined)}
+          onConfirm={() => update(demoting.user, { role: demoting.role })}
+        />
       )}
       {deactivating && (
         <ConfirmDialog

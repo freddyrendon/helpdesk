@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Role } from '@/lib/types'
 import {
   adminHandlers,
+  auditEvents,
   automationRules,
   organizationSettings,
   slaPolicies,
@@ -123,6 +124,20 @@ describe('organization', () => {
   })
 })
 
+describe('organization errors', () => {
+  it('shows the 422 for a bad brand color', async () => {
+    capture('patch', 'organization', () => ({ errors: ['Brand color must be a hex color like #2563eb'] }), 422)
+    open('organization')
+
+    const color = await screen.findByRole('textbox', { name: 'Brand color' })
+    await userEvent.clear(color)
+    await userEvent.type(color, 'teal')
+    await userEvent.click(button('Save changes'))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Brand color must be a hex color')
+  })
+})
+
 describe('users', () => {
   it('invites a user and shows the address the API actually gave them', async () => {
     const bodies = capture(
@@ -185,6 +200,52 @@ describe('users', () => {
 
     expect(await screen.findByRole('combobox', { name: 'Role for Alex Morgan' })).toBeDisabled()
     expect(button('Deactivate Alex Morgan')).toBeDisabled()
+  })
+})
+
+describe('role demotion', () => {
+  it('confirms before lowering a role', async () => {
+    const roles = capture('patch', 'users/2', () => ({ user: {} }))
+    open('users')
+    const select = await screen.findByRole('combobox', { name: 'Role for Priya Shah' })
+
+    await userEvent.selectOptions(select, 'agent')
+    expect(roles).toHaveLength(0)
+    const dialog = screen.getByRole('dialog', { name: 'Change Priya Shah to Agent?' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(select).toHaveValue('lead')
+
+    await userEvent.selectOptions(select, 'agent')
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Change role' }))
+    await waitFor(() => expect(roles).toEqual([{ role: 'agent' }]))
+  })
+})
+
+describe('lead, read-only screens', () => {
+  it('cannot invite, change roles or deactivate', async () => {
+    open('users', 'lead')
+
+    expect(await screen.findByRole('combobox', { name: 'Role for Dana Kim' })).toBeDisabled()
+    expect(button('Invite user')).toBeDisabled()
+    expect(button('Deactivate Dana Kim')).toBeDisabled()
+    expect(button('Reactivate Sam Gone')).toBeDisabled()
+  })
+
+  it.each([
+    ['audit', 'Audit log'],
+    ['outbox', 'Outbox'],
+  ])('shows no banner on %s, which has nothing to edit', async (section, title) => {
+    open(section, 'lead')
+    await heading(title)
+
+    expect(screen.queryByText(BANNER)).not.toBeInTheDocument()
+  })
+
+  it('can still filter the audit log', async () => {
+    open('audit', 'lead')
+
+    expect(await screen.findByRole('combobox', { name: 'Action' })).toBeEnabled()
+    expect(screen.getByRole('textbox', { name: 'Ticket number' })).toBeEnabled()
   })
 })
 
@@ -305,6 +366,40 @@ describe('categories and tags', () => {
   })
 })
 
+describe('editing records', () => {
+  it('renames and recolors a category, and renames a tag', async () => {
+    const category = capture('patch', 'categories/1', () => ({ category: {} }))
+    const tag = capture('patch', 'tags/1', () => ({ tag: {} }))
+    open('categories')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit General' }))
+    let dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' help')
+    fireEvent.change(within(dialog).getByLabelText('Color'), { target: { value: '#ff0000' } })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(category).toEqual([{ name: 'General help', color: '#ff0000' }]))
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit refund-request' }))
+    dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 's')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(tag).toEqual([{ name: 'refund-requests' }]))
+  })
+
+  it('creates a shared canned response', async () => {
+    const bodies = capture('post', 'canned_responses', () => ({ canned_response: {} }), 201)
+    open('canned', 'lead')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'New response' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Title' }), 'Bye')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Body' }), 'Goodbye')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(bodies).toEqual([{ title: 'Bye', body: 'Goodbye', shared: true }]))
+  })
+})
+
 describe('automations', () => {
   const choose = (name: string, value: string) =>
     userEvent.selectOptions(screen.getByRole('combobox', { name }), value)
@@ -357,6 +452,66 @@ describe('automations', () => {
     )
   })
 
+  it('lets a lead view a rule without being able to change or send it', async () => {
+    const writes = [capture('patch', 'automation_rules/1'), capture('post', 'automation_rules')]
+    open('automations', 'lead')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'View Route billing' }))
+
+    expect(screen.queryByRole('button', { name: 'Edit Route billing' })).not.toBeInTheDocument()
+    for (const name of ['Condition 1 field', 'Condition 1 value', 'Action 1 type', 'Action 1 value']) {
+      expect(screen.getByRole('combobox', { name })).toBeDisabled()
+    }
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Action 1 value' })).toHaveDisplayValue('Support'),
+    )
+    expect(screen.queryByRole('button', { name: 'Save rule' })).not.toBeInTheDocument()
+    await userEvent.click(button('Close'))
+    expect(screen.queryByRole('combobox', { name: 'Condition 1 field' })).not.toBeInTheDocument()
+    expect(writes.flat()).toHaveLength(0)
+  })
+
+  it('keeps commas inside "is any of" text values', async () => {
+    const bodies = capture('patch', 'automation_rules/2', () => ({ automation_rule: {} }))
+    server.use(
+      http.get('*/api/v1/automation_rules', () =>
+        HttpResponse.json({
+          automation_rules: [
+            {
+              ...automationRules[1],
+              conditions: [{ field: 'subject', operator: 'in', value: ['Hello, world', 'x'] }],
+            },
+          ],
+        }),
+      ),
+    )
+    open('automations')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Escalate outages' }))
+    await userEvent.click(button('Remove x'))
+    const input = screen.getByRole('textbox', { name: 'Condition 1 value' })
+    await userEvent.type(input, 'a, b{Enter}')
+    expect(button('Remove a, b')).toBeInTheDocument()
+    expect(bodies).toHaveLength(0)
+    await userEvent.type(input, 'not entered')
+    await userEvent.click(button('Save rule'))
+
+    await waitFor(() =>
+      expect(bodies[0]?.conditions).toEqual([
+        { field: 'subject', operator: 'in', value: ['Hello, world', 'a, b', 'not entered'] },
+      ]),
+    )
+  })
+
+  it('says so when a picker list cannot be loaded', async () => {
+    server.use(http.get('*/api/v1/teams', () => new HttpResponse(null, { status: 500 })))
+    open('automations')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit Route billing' }))
+
+    expect(await screen.findByText(/Teams could not be loaded/)).toBeInTheDocument()
+  })
+
   it('validates before saving, then shows 422 messages inline', async () => {
     const bodies = capture(
       'patch',
@@ -393,7 +548,10 @@ describe('automations', () => {
 
     const [first, second] = screen.getAllByRole('listitem').filter((item) => item.draggable)
     await waitFor(() => expect(button('Move Escalate outages up')).toBeInTheDocument())
-    fireEvent.dragStart(first)
+    const dataTransfer = { setData: vi.fn(), effectAllowed: '' }
+    fireEvent.dragStart(first, { dataTransfer })
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '1')
+    expect(dataTransfer.effectAllowed).toBe('move')
     fireEvent.drop(second)
     await waitFor(() => expect(bodies).toHaveLength(2))
   })
@@ -430,6 +588,49 @@ describe('audit log', () => {
     const row = (await screen.findByRole('link', { name: /#1002/ })).closest('tr')!
     expect(row).toHaveTextContent('System')
     expect(row).toHaveTextContent('Route billing')
+  })
+})
+
+describe('audit details', () => {
+  it('describes breaches, new tickets and messages', async () => {
+    const event = (id: number, action: string, data: object) => ({
+      ...auditEvents[0],
+      id,
+      action,
+      data,
+    })
+    server.use(
+      http.get('*/api/v1/audit_events', () =>
+        HttpResponse.json({
+          events: [
+            event(1, 'sla_breached', { kind: 'first_response' }),
+            event(2, 'sla_breached', { kind: 'resolution' }),
+            event(3, 'created', { channel: 'email', priority: 'high' }),
+            event(4, 'commented', { message_id: 5 }),
+            event(5, 'noted', { message_id: 6 }),
+          ],
+          meta: { page: 1, pages: 1, count: 5 },
+        }),
+      ),
+    )
+    open('audit')
+
+    for (const text of [
+      'First response breached',
+      'Resolution breached',
+      'Email · High priority',
+      'Public reply',
+      'Internal note',
+    ]) {
+      expect(await screen.findByRole('cell', { name: text })).toBeInTheDocument()
+    }
+  })
+
+  it('says so when the people filter cannot be loaded', async () => {
+    server.use(http.get('*/api/v1/users', () => new HttpResponse(null, { status: 500 })))
+    open('audit')
+
+    expect(await screen.findByText(/People could not be loaded/)).toBeInTheDocument()
   })
 })
 

@@ -16,10 +16,16 @@ import { useDebounced } from '@/lib/useDebounced'
 import { cn } from '@/lib/utils'
 import { EVENT_ACTIONS, useAuditEvents, useUsers, type AuditEvent } from './api'
 import { label } from './format'
-import { Loaded, NativeSelect, Pager, SectionHeader } from './ui'
+import { Loaded, NativeSelect, Pager, PickerStatus, SectionHeader } from './ui'
 
-function describe({ data }: AuditEvent) {
+function describe({ action, data }: AuditEvent) {
   const text = (value: unknown) => (value == null ? 'none' : label(String(value)))
+  if (action === 'sla_breached') {
+    return `${data.kind === 'first_response' ? 'First response' : 'Resolution'} breached`
+  }
+  if (action === 'created') return `${text(data.channel)} · ${text(data.priority)} priority`
+  if (action === 'commented') return 'Public reply'
+  if (action === 'noted') return 'Internal note'
   if ('rule_name' in data) return `Rule “${data.rule_name}”`
   if ('tags' in data) return (data.tags as string[]).join(', ')
   if ('score' in data) return `Rated ${data.score} of 5`
@@ -93,6 +99,7 @@ export function AuditSection() {
           onChange={(e) => set('ticket_number', e.target.value.replace(/\D/g, ''))}
         />
       </div>
+      <PickerStatus lists={[['People', users]]} />
 
       <Loaded query={events}>
         {({ events: rows, meta }) =>

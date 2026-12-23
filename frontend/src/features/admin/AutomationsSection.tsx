@@ -39,6 +39,7 @@ export function AutomationsSection() {
         <RuleEditor
           key={editing === 'new' ? 'new' : editing.id}
           rule={editing === 'new' ? undefined : editing}
+          readOnly={!canManage}
           onClose={() => setEditing(undefined)}
         />
       )}
@@ -87,7 +88,12 @@ function RuleList({
           <li
             key={rule.id}
             draggable={canManage && !write.isPending}
-            onDragStart={() => setDragged(index)}
+            onDragStart={(e) => {
+              // Firefox does not start a drag that carries no data.
+              e.dataTransfer.setData('text/plain', String(rule.id))
+              e.dataTransfer.effectAllowed = 'move'
+              setDragged(index)
+            }}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault()
@@ -139,11 +145,10 @@ function RuleList({
             <Button
               variant="outline"
               size="sm"
-              aria-label={`Edit ${rule.name}`}
-              disabled={!canManage}
+              aria-label={`${canManage ? 'Edit' : 'View'} ${rule.name}`}
               onClick={() => onEdit(rule)}
             >
-              Edit
+              {canManage ? 'Edit' : 'View'}
             </Button>
             <Button
               variant="ghost"

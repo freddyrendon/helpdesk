@@ -50,6 +50,28 @@ export function Editable({
   )
 }
 
+/** A line for each supporting list (picker choices) that is loading or failed. */
+export function PickerStatus({
+  lists,
+}: {
+  lists: [name: string, query: { isPending: boolean; isError: boolean; refetch: () => unknown }][]
+}) {
+  return lists.map(([name, query]) =>
+    query.isError ? (
+      <p key={name} role="alert" className="text-sm text-destructive">
+        {name} could not be loaded.{' '}
+        <Button type="button" variant="link" size="xs" onClick={() => void query.refetch()}>
+          Retry
+        </Button>
+      </p>
+    ) : query.isPending ? (
+      <p key={name} role="status" className="text-sm text-muted-foreground">
+        Loading {name.toLowerCase()}…
+      </p>
+    ) : null,
+  )
+}
+
 interface QueryLike<T> {
   data: T | undefined
   error: unknown

@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2, X } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -34,9 +34,10 @@ import {
   TRIGGER_LABELS,
   type ActionDraft,
   type ConditionDraft,
+  withOperator,
 } from './automation'
 import { label } from './format'
-import { Check, ErrorMessage, Field, NativeSelect } from './ui'
+import { Check, Editable, ErrorMessage, Field, NativeSelect, PickerStatus } from './ui'
 
 type Choice = { value: string; label: string }
 
@@ -73,11 +74,62 @@ function Picker({
   )
 }
 
+/** Several typed values, one chip each, so a value may hold commas. */
+function ChipInput({
+  name,
+  values,
+  text,
+  onChange,
+}: {
+  name: string
+  values: string[]
+  text: string
+  onChange: (changes: { value?: string; values?: string[] }) => void
+}) {
+  const add = () => {
+    const next = text.trim()
+    if (next) onChange({ value: '', values: values.includes(next) ? values : [...values, next] })
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {values.map((each) => (
+        <span key={each} className="flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-sm">
+          {each}
+          <button
+            type="button"
+            aria-label={`Remove ${each}`}
+            className="rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:hidden"
+            onClick={() => onChange({ values: values.filter((other) => other !== each) })}
+          >
+            <X aria-hidden className="size-3" />
+          </button>
+        </span>
+      ))}
+      <Input
+        aria-label={name}
+        placeholder="Type a value, then Enter"
+        className="w-56"
+        value={text}
+        onChange={(e) => onChange({ value: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          // Enter adds the value rather than saving the rule.
+          e.preventDefault()
+          add()
+        }}
+      />
+    </div>
+  )
+}
+
 export function RuleEditor({
   rule,
+  readOnly,
   onClose,
 }: {
   rule: AutomationRule | undefined
+  readOnly: boolean
   onClose: () => void
 }) {
   const save = useWrite(keys.automationRules())
@@ -138,7 +190,16 @@ export function RuleEditor({
 
   return (
     <form noValidate onSubmit={submit} className="space-y-5 rounded-lg border p-4">
-      <h2 className="font-medium">{rule ? 'Edit rule' : 'New rule'}</h2>
+      <h2 className="font-medium">{readOnly ? 'View rule' : rule ? 'Edit rule' : 'New rule'}</h2>
+      <PickerStatus
+        lists={[
+          ['Categories', categories],
+          ['Teams', teams],
+          ['People', users],
+          ['Tags', tags],
+        ]}
+      />
+      <Editable when={!readOnly} className="space-y-5">
       <div className="flex flex-wrap items-end gap-4">
         <Field label="Rule name" className="min-w-56 flex-1">
           {(props) => (
@@ -203,15 +264,9 @@ export function RuleEditor({
               <NativeSelect
                 aria-label={`${name} operator`}
                 value={operator}
-                onChange={(e) => {
-                  const next = e.target.value as Operator
-                  // Carries the value across "is" and "is any of".
-                  setCondition(key, {
-                    operator: next,
-                    value: condition.value || condition.values[0] || '',
-                    values: condition.value ? [condition.value] : condition.values,
-                  })
-                }}
+                onChange={(e) =>
+                  setCondition(key, withOperator(condition, e.target.value as Operator))
+                }
               >
                 {FIELD_OPERATORS[field].map((value) => (
                   <option key={value} value={value}>
@@ -219,10 +274,16 @@ export function RuleEditor({
                   </option>
                 ))}
               </NativeSelect>
-              {isText(field) ? (
+              {isText(field) && operator === 'in' ? (
+                <ChipInput
+                  name={`${name} value`}
+                  values={condition.values}
+                  text={condition.value}
+                  onChange={(changes) => setCondition(key, changes)}
+                />
+              ) : isText(field) ? (
                 <Input
                   aria-label={`${name} value`}
-                  placeholder={operator === 'in' ? 'Separate with commas' : ''}
                   className="w-56"
                   value={condition.value}
                   onChange={(e) => setCondition(key, { value: e.target.value })}
@@ -235,7 +296,6 @@ export function RuleEditor({
                       checked={condition.values.includes(choice.value)}
                       onChange={(e) =>
                         setCondition(key, {
-                          value: '',
                           values: e.target.checked
                             ? [...condition.values, choice.value]
                             : condition.values.filter((each) => each !== choice.value),
@@ -251,7 +311,7 @@ export function RuleEditor({
                   name={`${name} value`}
                   value={condition.value}
                   choices={conditionChoices(field)}
-                  onChange={(value) => setCondition(key, { value, values: [] })}
+                  onChange={(value) => setCondition(key, { value })}
                 />
               )}
               <Button
@@ -346,13 +406,17 @@ export function RuleEditor({
         </Button>
       </fieldset>
 
+      </Editable>
+
       <ErrorMessage error={problem || save.error} />
       <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending}>
-          Save rule
-        </Button>
+        {!readOnly && (
+          <Button type="submit" disabled={save.isPending}>
+            Save rule
+          </Button>
+        )}
         <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
+          {readOnly ? 'Close' : 'Cancel'}
         </Button>
       </div>
     </form>
