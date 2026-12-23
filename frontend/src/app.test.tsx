@@ -247,6 +247,18 @@ describe('command palette', () => {
     expect(within(dialog).getByRole('combobox')).toHaveFocus()
   })
 
+  it('closes again on ⌘K / Ctrl K', async () => {
+    signedInAs('agent')
+    renderApp('/app/tickets')
+    await screen.findByRole('heading', { level: 1, name: 'Tickets' })
+
+    await userEvent.keyboard('{Control>}k{/Control}')
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Control>}k{/Control}')
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
   it('opens from the header button and navigates', async () => {
     signedInAs('agent')
     const { router } = renderApp('/app/tickets')

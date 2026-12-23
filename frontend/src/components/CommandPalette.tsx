@@ -80,7 +80,8 @@ export function CommandPalette() {
 
   return (
     <CommandDialog open={open} onOpenChange={setPaletteOpen} className="sm:max-w-lg">
-      <Command>
+      {/* Vim bindings would take Ctrl+K, which has to close the palette. */}
+      <Command vimBindings={false}>
         <CommandInput placeholder="Type a command or search…" />
         <CommandList>
           <CommandEmpty>No matching commands.</CommandEmpty>

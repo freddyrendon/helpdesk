@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { api, ApiError } from '@/lib/api'
 import { resetCable } from '@/lib/cable'
 import { keys } from '@/lib/keys'
-import type { AppConfig, Me, Role } from '@/lib/types'
+import type { ApiErrorBody, AppConfig, Me, Role } from '@/lib/types'
 
 const configQuery = {
   queryKey: keys.config(),
@@ -21,16 +21,26 @@ export function homePath({ user, organization }: Me) {
   return user.role === 'customer' ? `/o/${organization.slug}` : '/app/tickets'
 }
 
-/** Drops everything cached for the previous identity. */
-export function forgetIdentity(client: QueryClient) {
-  client.removeQueries({ predicate: (query) => query.queryKey[0] !== keys.config()[0] })
+/**
+ * Drops everything cached for the previous identity. `keep` names further queries
+ * to leave in place (config always stays).
+ */
+export function forgetIdentity(client: QueryClient, ...keep: (readonly unknown[])[]) {
+  const kept = [keys.config(), ...keep].map((key) => key[0])
+  client.removeQueries({ predicate: (query) => !kept.includes(query.queryKey[0] as string) })
+}
+
+const ERROR_CODES: Record<string, string> = {
+  invalid_credentials: 'Wrong email or password.',
+  invalid_csrf_token: 'This page was out of date. Reload and try again.',
 }
 
 export function errorText(error: unknown) {
   if (error instanceof ApiError) {
     if (error.status === 429) return 'Too many attempts. Wait a few minutes and try again.'
-    if (error.message === 'invalid_credentials') return 'Wrong email or password.'
-    if (error.status === 422) return error.message
+    const { error: code, errors } = (error.body ?? {}) as ApiErrorBody
+    if (code && ERROR_CODES[code]) return ERROR_CODES[code]
+    if (errors?.length) return errors.join(', ')
   }
   return 'Something went wrong. Please try again.'
 }
@@ -45,9 +55,12 @@ export function useEnterSession<V>(request: (variables: V) => Promise<Me>) {
       await ensureConfig(client)
       return request(variables)
     },
-    onSuccess: (me) => {
+    onSuccess: async (me) => {
+      // An old `/me` still in flight must not overwrite the new identity.
+      await client.cancelQueries({ queryKey: keys.me() })
       resetCable()
-      forgetIdentity(client)
+      // Mounted components are watching `me`: update that query, never replace it.
+      forgetIdentity(client, keys.me())
       client.setQueryData(keys.me(), me)
       return navigate(homePath(me))
     },
