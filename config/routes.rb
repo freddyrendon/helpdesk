@@ -17,6 +17,8 @@ Rails.application.routes.draw do
       resource :session, only: %i[create destroy]
       resources :attachments, only: :show
       post "registrations", to: "registrations#create"
+      post "demo", to: "demo#create"
+      post "demo/switch", to: "demo#switch"
       post "portal/:org_slug/registrations", to: "registrations#create_customer"
       get "me", to: "me#show"
       resources :kb_articles, only: %i[index show create update destroy]

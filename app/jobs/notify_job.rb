@@ -7,7 +7,7 @@
 # - assigned (or created already assigned): the assignee, notification + email
 # - created, unassigned with a team: the team's staff, "new_ticket" + email
 # - public reply or internal note: the assignee, "replied"; staff named as
-#   @handle (their email's local part) "mentioned" instead
+#   @handle (their email's local part, less any +suffix) "mentioned" instead
 # - public staff reply: the requester, email only
 # - solved: the requester, email only
 # - sla_breached: the assignee and the organization's leads and admins
@@ -79,7 +79,7 @@ class NotifyJob < ApplicationJob
       return [] if handles.empty?
 
       ticket.organization.users.where(active: true, role: User::STAFF_ROLES)
-            .where("lower(split_part(users.email, '@', 1)) IN (?)", handles).to_a
+            .where("lower(split_part(split_part(users.email, '@', 1), '+', 1)) IN (?)", handles).to_a
     end
 
     # Plans one notification per user and kind; returns whether it was planned.

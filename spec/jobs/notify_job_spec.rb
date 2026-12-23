@@ -76,6 +76,15 @@ RSpec.describe NotifyJob, type: :job do
     expect(Notification.pluck(:user_id, :kind)).to contain_exactly([ dana.id, "mentioned" ])
   end
 
+  it "matches mentions without a plus-address suffix, as sandbox emails have" do
+    ticket.update!(assignee: agent)
+    dana.update!(email: "dana.kim+sb0a1b2c@acmecloud.example")
+
+    as(agent) { |updater| updater.add_message(body: "@dana.kim can you check?", internal: true) }
+
+    expect(Notification.pluck(:user_id, :kind)).to contain_exactly([ dana.id, "mentioned" ])
+  end
+
   it "emails the requester when the ticket is solved" do
     as(dana) { |updater| updater.call(status: "solved") }
 

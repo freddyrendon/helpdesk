@@ -1,0 +1,304 @@
+# Hand-written ticket conversations for the demo template (Demo::TemplateBuilder).
+# {{placeholders}} are filled per ticket. A thread is the replies after the
+# description, in order; the builder cuts it to fit the ticket's status and adds
+# the resolution (and sometimes the thanks) to solved tickets.
+categories:
+  - name: Account & Login
+    color: "#7c3aed"
+    team: Support
+    weight: 22
+    tags: [login, sso, 2fa, password-reset, okta]
+    scenarios:
+      - subjects:
+          - Password reset email never arrives
+          - Not receiving the password reset link
+          - Reset password email missing
+        description: |
+          Hi, I've requested a password reset three times in the last hour and nothing has arrived. I checked spam and our quarantine too. My login is {{customer_email}}.
+
+          We have a release going out this afternoon so I really need to get back in.
+        thread:
+          - agent: |
+              Hi {{customer_first}}, thanks for reaching out and sorry for the trouble. I can see three reset requests on your account, and all three were accepted by your mail server, so they were delivered somewhere on your side.
+
+              Could you ask your IT team to check for messages from no-reply@acmecloud.example? Some {{company}} filters hold mail from new senders for review.
+          - note: Delivery logs show 250 OK from their MX for all three. Most likely a Mimecast/Proofpoint hold.
+          - customer: |
+              Our IT team found them in a held queue, they're releasing them now. Is there a way to make sure this doesn't happen again for the rest of the team?
+          - agent: |
+              Great news! To keep it from happening again, ask IT to allowlist no-reply@acmecloud.example and our sending domain mail.acmecloud.example. I've also sent over our SPF/DKIM details in case they want to add a rule based on those.
+        resolution: |
+          Since the held messages came through and you're back in, I'll mark this one solved. If anyone else on the team gets stuck, just reply here and it'll reopen.
+        thanks: Got in, thank you for the quick help!
+      - subjects:
+          - SSO login loops back to the sign-in page
+          - Okta SSO redirect loop
+          - "SAML login: stuck in a redirect loop"
+        description: |
+          Since this morning, everyone at {{company}} who signs in through Okta ends up back on the Acme sign-in page after authenticating. No error, just a loop. Direct password login still works for our admins.
+
+          Browser: {{browser}}. Nothing changed on our side as far as I know.
+        thread:
+          - agent: |
+              Hi {{customer_first}}, thanks for the clear report. A loop with no error usually means the SAML assertion is being rejected silently. Could you send me a HAR file from one attempt, or the SAML response from a browser extension like SAML-tracer?
+          - customer: |
+              Attached the SAML trace. I did notice the certificate in Okta says it was rotated yesterday.
+          - note: Cert fingerprint in their assertion doesn't match the one stored in their SSO config. Rotation on the IdP side, config not updated. @priya.shah FYI, third one this month after Okta's rotation reminder emails.
+          - agent: |
+              That's the culprit. Okta rotated the signing certificate, but your Acme SSO settings still have the old one, so we reject the assertion and send you back to sign in.
+
+              Under Settings → Security → SSO, upload the new certificate (or paste the new metadata URL) and save. Sign-ins should work right away.
+          - customer: Updated it. Can you confirm it looks right on your end before I tell everyone?
+          - agent: Confirmed, I can see successful SAML sign-ins from {{company}} in the last few minutes.
+        resolution: |
+          Everything looks healthy now: the new certificate is in place and sign-ins are succeeding. I'm marking this solved. Tip: switching to the metadata URL means future rotations get picked up automatically.
+        thanks: Perfect, that metadata URL tip is going in our runbook. Thanks!
+      - subjects:
+          - Lost my phone, locked out by 2FA
+          - Need 2FA reset, new phone
+          - Locked out of account after changing phones
+        description: |
+          I got a new phone over the weekend and didn't move my authenticator app over. Now I can't get past the two-factor step. I don't have my backup codes either. Can you reset 2FA for {{customer_email}}?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, we can help with that. Because a 2FA reset removes a security control, we need to verify the request first. Could an admin on your {{company}} account confirm it by replying here, or by approving the request under Settings → Members?
+          - note: Identity check pending. Do NOT reset until an org admin confirms. Requester is not an admin.
+          - customer: I've asked our admin to approve it, she should do it this morning.
+          - agent: Thanks! I can see the approval came through from your admin. I've reset two-factor on your account; you'll be asked to enroll a new device next time you sign in.
+          - customer: I'm in and set up the new device. Where do I get backup codes this time?
+          - agent: Under Profile → Security → Backup codes. Store them in your password manager and you'll never need us for this again 🙂
+        resolution: |
+          You're re-enrolled and have fresh backup codes, so I'll close this out. Have a great rest of your week!
+        thanks: Saved the codes this time. Thanks for being so quick.
+
+  - name: Billing
+    color: "#16a34a"
+    team: Billing
+    weight: 22
+    tags: [refund, invoice, double-charge, plan-change, tax]
+    scenarios:
+      - subjects:
+          - Charged twice this month
+          - Duplicate charge on our card
+          - "Invoice {{invoice}}: double charged"
+        description: |
+          Our finance team noticed two charges of {{amount}} this week for invoice {{invoice}}. We should only have been charged once. Please refund the duplicate.
+        thread:
+          - agent: |
+              Hi {{customer_first}}, I'm sorry about that. I can see the two payments for {{invoice}}. The first attempt timed out at the bank, our system retried, and both ended up going through.
+          - note: Stripe shows pi_ retry after gateway timeout; both captured. Refund the second one, no proration needed.
+          - agent: |
+              I've refunded the duplicate payment of {{amount}}. Depending on your bank it shows up in 5–10 business days. You'll also get a refund receipt by email.
+          - customer: Thanks. Can you send a corrected statement our auditors can use?
+          - agent: Of course, I've attached a statement for {{invoice}} showing the charge and the refund on one page.
+        resolution: |
+          The duplicate has been refunded and the corrected statement is attached above. I'm marking this solved, but just reply if the refund hasn't landed by next week.
+        thanks: Got the statement, finance is happy. Appreciate it!
+      - subjects:
+          - Refund request after downgrading plan
+          - Downgraded mid-cycle, expected a prorated refund
+          - Question about proration on our downgrade
+        description: |
+          We moved from the {{plan}} plan to Starter last week but the next invoice is still the full {{plan}} price. I expected a credit for the rest of the month. Can you take a look?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, thanks for flagging this. Downgrades take effect at the end of the billing period, so the invoice you saw covers this month at the {{plan}} rate. The Starter price starts with the next cycle.
+          - customer: |
+              That's not what your pricing page says. It says changes are prorated. We'd like the difference credited.
+          - note: Pricing page copy is ambiguous ("prorated" applies to upgrades only). Customer has a point. Approving a one-time credit as goodwill, $ under the $500 threshold so no approval needed.
+          - agent: |
+              You're right that the pricing page isn't clear about this, and I've passed that along to our team. As a one-time exception I've applied a credit of {{amount}} to your account, which will come off your next invoice.
+          - customer: OK, that works for us. Thanks for sorting it out.
+        resolution: |
+          The credit is on the account and will show on your next invoice. Marking this as solved. Thanks for your patience, {{customer_first}}!
+        thanks: null
+      - subjects:
+          - Need VAT number on invoices
+          - Add our tax ID to invoices
+          - Invoices missing company tax details
+        description: |
+          Our accounts team can't process your invoices without our VAT number and registered address on them. Can you add them and reissue the last three invoices?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, happy to help. Could you reply with the VAT number and the exact registered address you'd like on the invoices?
+          - customer: |
+              VAT: GB{{vat}}. Address: {{address}}.
+          - agent: |
+              Thanks! I've added both to your billing profile, so future invoices will include them. I'm reissuing {{invoice}} and the two before it now.
+          - note: Reissued 3 invoices with tax ID. Validated VAT via VIES, valid.
+        resolution: |
+          All three invoices have been reissued with your VAT number and address; you'll find them under Settings → Billing → Invoices. Marking this solved.
+        thanks: Perfect, exactly what accounts needed.
+
+  - name: API & Integrations
+    color: "#2563eb"
+    team: Engineering Escalations
+    weight: 24
+    tags: [api, webhooks, rate-limit, "500-error", sdk]
+    scenarios:
+      - subjects:
+          - "API returning 500 on {{endpoint}}"
+          - "Intermittent 500 errors from {{endpoint}}"
+          - "{{endpoint}} failing with Internal Server Error"
+        description: |
+          Since around {{time}} today, about 1 in 20 calls to `{{endpoint}}` return HTTP 500. Example request ID: `{{request_id}}`. Nothing changed in our client. This is blocking our nightly sync.
+        thread:
+          - agent: |
+              Hi {{customer_first}}, thanks for including a request ID, that helps a lot. I'm pulling the logs now and will update you within the hour.
+          - note: "Request {{request_id}} hit a timeout in the search shard for their account (large filter with 40+ OR clauses). Looping in @hannah.lee."
+          - note: Confirmed. Query planner picks a seq scan when the filter list > 32 items. Hotfix going out with today's deploy.
+          - agent: |
+              We found it: requests with very large filter lists hit a slow query path on our side and time out. A fix is going out today. Until then, splitting the filter into batches of 25 IDs or fewer avoids the issue completely.
+          - customer: Batching works, the sync finished. Let me know when the fix is live.
+          - agent: The fix is deployed. You can go back to sending the full list whenever you like.
+        resolution: |
+          The fix has been live for a day with no further 500s from your account, so I'm closing this out. Thanks for the detailed report!
+        thanks: Confirmed on our side too. Great turnaround.
+      - subjects:
+          - Getting 429 Too Many Requests
+          - Rate limited on bulk import
+          - "Rate limit: what are the limits for {{plan}}?"
+        description: |
+          Our bulk import script started getting `429 Too Many Requests` after a few hundred calls. What are the actual limits on the {{plan}} plan, and how should we handle this?
+        thread:
+          - agent: |
+              Hi {{customer_first}}! On {{plan}} the limit is 600 requests per minute per API key, with bursts up to 100 per second. Every response includes `X-RateLimit-Remaining` and `Retry-After` headers.
+
+              For bulk imports, the `/v2/bulk` endpoints accept up to 500 records per call, which usually avoids the limit entirely.
+          - customer: |
+              We're using the Python SDK. Does it handle Retry-After automatically?
+          - agent: |
+              It does from version 3.2 onwards: set `max_retries=5` on the client and it backs off using `Retry-After`. Older versions need you to catch `RateLimitError` yourself.
+          - customer: We were on 3.0. Upgraded and switched to the bulk endpoint, the import finished in 4 minutes.
+        resolution: |
+          Glad the bulk endpoint did the trick! Marking this as solved. Our API docs have a full rate-limit section if you need it later.
+        thanks: null
+      - subjects:
+          - Webhooks stopped arriving
+          - Webhook deliveries failing for two days
+          - "Webhook endpoint disabled automatically?"
+        description: |
+          We stopped receiving `ticket.updated` webhooks a couple of days ago. Our endpoint is up and returns 200 when I test it with curl. Did something change?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, I checked the delivery log for your endpoint. After 50 consecutive failures two days ago (timeouts after 10s), the endpoint was automatically disabled, which is why nothing has arrived since.
+          - customer: We had a deploy that day that was slow to warm up. How do we turn it back on?
+          - agent: |
+              Under Settings → Webhooks, click "Re-enable" next to the endpoint. You can also replay the missed events from the same screen (we keep 7 days).
+
+              To avoid this in future, respond 200 immediately and process the payload in a background job; we only wait 10 seconds.
+          - note: Suggest product adds an email alert before auto-disable. Filed as FR in #webhooks.
+          - customer: Re-enabled and replayed everything. All caught up now.
+        resolution: |
+          Great, I can see deliveries succeeding again. Closing this one. We've also asked the product team to email admins before an endpoint gets disabled.
+        thanks: That email warning would be great. Thanks!
+
+  - name: Feature Requests
+    color: "#d97706"
+    team: Support
+    weight: 17
+    tags: [feature-request, roadmap, reporting, mobile]
+    scenarios:
+      - subjects:
+          - "Feature request: export reports to CSV"
+          - Can we schedule report exports?
+          - Need CSV export for analytics
+        description: |
+          Our ops team builds a weekly report from your analytics page by copying numbers into a spreadsheet. A CSV export (ideally scheduled, emailed every Monday) would save us hours.
+        thread:
+          - agent: |
+              Hi {{customer_first}}, thanks for the suggestion, and for explaining how your team uses the report. That context really helps our product team prioritize.
+
+              One-off CSV export is on the roadmap for next quarter. Scheduled exports aren't planned yet, so I've added your vote and use case to that request.
+          - customer: Thanks. Is there an API we could use in the meantime?
+          - agent: |
+              Yes! `GET /v2/analytics/summary` returns the same numbers as the dashboard, with `from` and `to` parameters. A small script on a weekly cron could produce the CSV until the built-in export ships.
+        resolution: |
+          I've logged your request with the product team and you'll get an update on this ticket when CSV export ships. Marking this solved for now.
+        thanks: null
+      - subjects:
+          - Dark mode for the agent workspace?
+          - "Request: dark theme"
+          - Any plans for a dark mode?
+        description: |
+          A lot of our agents work late shifts and have asked whether a dark theme is coming. Is it on the roadmap?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, good news: dark mode is available now! Each agent can switch under Profile → Appearance, or press the theme toggle in the header.
+          - customer: Oh, I completely missed that. Can admins set it as the default for everyone?
+          - agent: Not yet, it's a per-person preference that follows the operating system setting by default. I've passed along the idea of an org-wide default.
+        resolution: |
+          Since dark mode is available and the org-wide default is logged as a request, I'll mark this solved. Enjoy the late shifts!
+        thanks: The team loves it. Thanks!
+      - subjects:
+          - Native mobile app for agents
+          - Is there an iOS app?
+          - Mobile app for on-call support
+        description: |
+          Our on-call agents need to answer urgent tickets from their phones. Do you have a native mobile app, or plans for one?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, we don't have a native app yet, but the agent workspace is fully responsive and works well on phones. Adding it to the home screen gives you an app-like icon.
+          - customer: Push notifications are the main thing we'd need. Is that possible in the browser?
+          - note: Product says web push is planned for Q2. Don't promise a date.
+          - agent: Web push notifications are on our roadmap. I can't promise a date yet, but I've linked your request so you'll hear as soon as it's in beta.
+        resolution: |
+          I've linked this ticket to the push notification request so you'll be notified when it ships. Marking it solved in the meantime.
+        thanks: null
+
+  - name: Outages & Incidents
+    color: "#dc2626"
+    team: Engineering Escalations
+    weight: 15
+    tags: [outage, incident, latency, us-east]
+    scenarios:
+      - subjects:
+          - "Possible outage: dashboard not loading"
+          - Outage? Site down for our whole team
+          - "URGENT: app is unreachable"
+        description: |
+          Nobody at {{company}} can load the dashboard, it just spins and then shows a 502. Is something going on? This is blocking our entire support team.
+        thread:
+          - agent: |
+              Hi {{customer_first}}, yes, we're seeing elevated errors in {{region}} and our engineering team is actively working on it. You can follow live updates at status.acmecloud.example. I'll update this ticket as soon as it's resolved.
+          - note: Linked to incident INC-{{incident}}. Use the incident macro for updates, don't promise ETAs.
+          - customer: Any ETA? We have customers waiting. Screenshot of what our agents see is attached.
+          - agent: |
+              The team has identified the cause (a failed database failover in {{region}}) and is rolling out the fix. Services are starting to come back; I'll confirm once everything is fully recovered.
+          - agent: |
+              All services have been fully restored as of {{time}}. We're sorry for the disruption. A full post-incident report will be published on our status page within 48 hours.
+        resolution: |
+          Everything has been stable since recovery, so I'm closing this ticket. The incident report is now up on our status page if you'd like the details.
+        thanks: Thanks for the updates throughout.
+      - subjects:
+          - Everything is very slow today
+          - "Slow page loads in {{region}}"
+          - Latency spike on ticket views
+        description: |
+          Ticket pages are taking 10–15 seconds to load for our agents this morning. Is there an ongoing issue?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, thanks for letting us know. We're investigating increased latency in {{region}} right now. Can you tell me roughly when it started on your side?
+          - customer: Around {{time}}. It's affecting everyone on our team.
+          - note: Matches the cache cluster degradation in {{region}} (INC-{{incident}}). Mitigation in progress.
+          - agent: |
+              That matches what we're seeing. A cache cluster in {{region}} degraded and the team has failed over to a healthy one. Page loads should be back to normal now; can you confirm?
+          - customer: Yes, much faster now. Thank you.
+        resolution: |
+          Great to hear it's back to normal. I'll mark this solved; the incident write-up will be on our status page.
+        thanks: null
+      - subjects:
+          - Emails from the help desk delayed
+          - Customers not getting our replies
+          - Outbound email delays
+        description: |
+          Several of our customers say they haven't received our replies from the last few hours. The replies show as sent in the app. Is outbound email delayed?
+        thread:
+          - agent: |
+              Hi {{customer_first}}, we did have a delay in our outbound email queue between {{time}} and about an hour ago. All queued messages are being delivered now, oldest first.
+          - customer: Will the replies still arrive, or do we need to resend?
+          - agent: "No need to resend: nothing was lost, the queue is draining and should be fully caught up within 30 minutes."
+          - note: Queue backlog cleared, delivery confirmed for this account.
+        resolution: |
+          The backlog has fully cleared and all of your replies were delivered. Closing this one; sorry for the hassle!
+        thanks: null

@@ -20,7 +20,9 @@ class SlaBreachJob < ApplicationJob
     def breached(kind, due_column, done_sql, now)
       recorded = TicketEvent.select(1).where(action: "sla_breached").where("ticket_events.ticket_id = tickets.id")
                             .where("ticket_events.data->>'kind' = ?", kind)
-      Ticket.where("tickets.#{due_column} < COALESCE(#{done_sql}, CAST(? AS timestamp))", now)
+      # The demo template's breaches are part of its data; sandboxes cloned from it are live.
+      Ticket.joins(:organization).where(organizations: { template: false })
+            .where("tickets.#{due_column} < COALESCE(#{done_sql}, CAST(? AS timestamp))", now)
             .where("NOT EXISTS (?)", recorded)
     end
 

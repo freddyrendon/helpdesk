@@ -68,7 +68,44 @@ class Organization < ApplicationRecord
     end
   end
 
+  # Deletes the organization and everything in it with bulk deletes in
+  # dependency order, no callbacks: a demo sandbox has thousands of rows.
+  # Its users' sockets are closed first. Blobs that only its messages used are
+  # purged afterwards; blobs shared with the template (or anyone else) stay.
+  def purge!
+    disconnect_signed_in_users
+    blob_ids = transaction do
+      ticket_ids = tickets.select(:id)
+      attachments = ActiveStorage::Attachment.where(
+        record_type: TicketMessage.name, record_id: TicketMessage.where(ticket_id: ticket_ids).select(:id)
+      )
+      attachments.distinct.pluck(:blob_id).tap do
+        attachments.delete_all
+        Session.where(user_id: users.select(:id)).delete_all
+        notifications.delete_all
+        ArticleVote.where(kb_article_id: kb_articles.select(:id)).delete_all
+        [ Tagging, TicketEvent, TicketMessage ].each { |model| model.where(ticket_id: ticket_ids).delete_all }
+        tickets.delete_all
+        TeamMembership.where(team_id: teams.select(:id)).delete_all
+        [ kb_articles, kb_categories, canned_responses, saved_views, automation_rules, tags, categories, teams,
+          sla_policies, outbound_emails, users ].each(&:delete_all)
+        self.class.where(id: id).delete_all
+      end
+    end
+    ActiveStorage::Blob.where(id: blob_ids).where.not(id: ActiveStorage::Attachment.select(:blob_id))
+                       .find_each(&:purge_later)
+  end
+
   private
+    # Only users with a session can have a socket open.
+    def disconnect_signed_in_users
+      users.where(id: Session.select(:user_id)).find_each do |user|
+        user.disconnect_cable
+      rescue StandardError => error
+        Rails.error.report(error, handled: true, context: { organization_id: id, user_id: user.id })
+      end
+    end
+
     def assign_slug
       return if slug.present? || name.blank?
 
