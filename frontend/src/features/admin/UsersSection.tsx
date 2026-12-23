@@ -121,7 +121,8 @@ function UserList({ users }: { users: AdminUser[] }) {
           ))}
         </NativeSelect>
       </div>
-      <ErrorMessage error={write.error ?? resend.error} />
+      <ErrorMessage error={write.error} />
+      <ErrorMessage error={resend.error} />
       {shown.length === 0 ? (
         <EmptyState icon={Users} title="No users match" />
       ) : (

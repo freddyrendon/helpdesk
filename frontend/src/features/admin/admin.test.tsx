@@ -2,12 +2,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { keys } from '@/lib/keys'
 import type { Role } from '@/lib/types'
 import {
   adminHandlers,
   auditEvents,
   automationRules,
   organizationSettings,
+  outboundEmails,
   slaPolicies,
   users,
 } from '@/test/admin'
@@ -142,13 +144,6 @@ describe('organization errors', () => {
 
 describe('users', () => {
   it('invites without a password and shows the address the API gave them', async () => {
-    let outboxReads = 0
-    server.use(
-      http.get('*/api/v1/outbound_emails', () => {
-        outboxReads += 1
-        return HttpResponse.json({ outbound_emails: [], meta: { page: 1, pages: 0, count: 0 } })
-      }),
-    )
     const held = gate()
     const bodies: Record<string, unknown>[] = []
     server.use(
@@ -160,9 +155,11 @@ describe('users', () => {
         return HttpResponse.json({ user }, { status: 201 })
       }),
     )
-    const { router } = open('outbox')
-    await screen.findByRole('heading', { name: 'No emails yet' })
+    const { router, client } = open('outbox')
+    await screen.findByRole('button', { name: /Solved: Cannot sign in/ })
     await router.navigate('/app/admin/users')
+    const outbox = () => client.getQueryState(keys.outboundEmails(1))
+    expect(outbox()?.isInvalidated).toBe(false)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Invite user' }))
     const dialog = screen.getByRole('dialog')
@@ -178,11 +175,11 @@ describe('users', () => {
     ).toBeInTheDocument()
     expect(bodies).toEqual([{ name: 'Jo Park', email: 'jo@example.com', role: 'lead' }])
     expect(screen.queryByText('Temporary password')).not.toBeInTheDocument()
+    // Checked in the cache: the outbox refetches on mount anyway, which would hide a miss.
+    await waitFor(() => expect(outbox()?.isInvalidated).toBe(true))
 
     await userEvent.click(screen.getByRole('link', { name: 'Open the Outbox' }))
     expect(router.state.location.pathname).toBe('/app/admin/outbox')
-    // The cached outbox was invalidated, so it is read again.
-    await waitFor(() => expect(outboxReads).toBeGreaterThan(1))
   })
 
   it("shows the API's 422 messages inside the invite dialog", async () => {
@@ -258,6 +255,37 @@ describe('pending invitations', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(message)
     },
   )
+
+  it('invalidates the outbox after a resend', async () => {
+    serveUsers()
+    capture('post', 'users/3/resend_invite', () => ({ user: pending }))
+    const { router, client } = open('outbox')
+    await screen.findByRole('button', { name: /Solved: Cannot sign in/ })
+    await router.navigate('/app/admin/users')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Resend invite to Dana Kim' }))
+
+    await waitFor(() =>
+      expect(client.getQueryState(keys.outboundEmails(1))?.isInvalidated).toBe(true),
+    )
+  })
+
+  it('shows a resend refusal beside an older write error', async () => {
+    serveUsers()
+    capture('patch', 'users/3', () => ({ errors: ['Organization needs at least one admin'] }), 422)
+    capture('post', 'users/3/resend_invite', () => ({ errors: ['User is deactivated'] }), 422)
+    open('users')
+
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: 'Role for Dana Kim' }),
+      'lead',
+    )
+    await screen.findByText('Organization needs at least one admin')
+    await userEvent.click(button('Resend invite to Dana Kim'))
+
+    expect(await screen.findByText('User is deactivated')).toBeInTheDocument()
+    expect(screen.getByText('Organization needs at least one admin')).toBeInTheDocument()
+  })
 
   it('leaves the resend disabled for a lead', async () => {
     serveUsers()
@@ -712,15 +740,49 @@ describe('outbox', () => {
     expect(await screen.findByText(/Invitations, password resets/)).toBeInTheDocument()
   })
 
-  it('previews the HTML inside a fully sandboxed iframe', async () => {
+  it('previews the HTML in a script-less iframe whose links open a new tab', async () => {
     open('outbox', 'lead')
 
     await userEvent.click(await screen.findByRole('button', { name: /Solved: Cannot sign in/ }))
 
     const frame = screen.getByTitle('Email preview')
     expect(frame.matches('iframe[sandbox]')).toBe(true)
-    expect(frame).toHaveAttribute('sandbox', '')
-    expect(frame).toHaveAttribute('srcdoc', '<p>Your ticket is solved.</p>')
+    expect(frame).toHaveAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox')
+    expect(frame).toHaveAttribute(
+      'srcdoc',
+      '<base target="_blank" rel="noopener"><p>Your ticket is solved.</p>',
+    )
+    expect(screen.queryByRole('link', { name: /^Open link/ })).not.toBeInTheDocument()
+  })
+
+  it("lists the email's links to this app below the preview", async () => {
+    const invite = `${window.location.origin}/accept-invite?token=abc`
+    server.use(
+      http.get('*/api/v1/outbound_emails', () =>
+        HttpResponse.json({
+          outbound_emails: [
+            {
+              ...outboundEmails[0],
+              html_body:
+                `<a href="${invite}">Set your password</a> <a href="${invite}">again</a>` +
+                '<a href="https://elsewhere.test/x">Elsewhere</a>' +
+                '<a href="javascript:alert(1)">No</a><a href="mailto:a@b.test">Mail</a>',
+            },
+          ],
+          meta: { page: 1, pages: 1, count: 1 },
+        }),
+      ),
+    )
+    open('outbox')
+
+    await userEvent.click(await screen.findByRole('button', { name: /Solved: Cannot sign in/ }))
+
+    const links = screen.getAllByRole('link', { name: /^Open link/ })
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAccessibleName('Open link: Set your password')
+    expect(links[0]).toHaveAttribute('href', invite)
+    expect(links[0]).toHaveAttribute('target', '_blank')
+    expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
   it('offers a retry when it cannot load', async () => {
