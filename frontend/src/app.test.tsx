@@ -123,6 +123,10 @@ describe('session', () => {
     server.use(
       http.delete('*/api/v1/session', () => {
         signedOut = true
+        // As the server would: a guard still mounted may ask again.
+        server.use(
+          http.get('*/api/v1/me', () => HttpResponse.json({ error: 'unauthenticated' }, { status: 401 })),
+        )
         return new HttpResponse(null, { status: 204 })
       }),
     )
@@ -134,7 +138,8 @@ describe('session', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/demo'))
     expect(signedOut).toBe(true)
     expect(resetCable).toHaveBeenCalled()
-    expect(client.getQueryData(['me'])).toBeUndefined()
+    // The cache is dropped just after the navigation lands.
+    await waitFor(() => expect(client.getQueryData(['me'])).toBeUndefined())
   })
 })
 

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { delay, http, HttpResponse } from 'msw'
+import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cable } from '@/lib/cable'
 import type { Message, Role, TicketDetail, TicketStreamMessage } from '@/lib/types'
@@ -11,6 +11,7 @@ import {
   messageFor,
   ticketDetailFor,
 } from '@/test/fixtures'
+import { gate } from '@/test/gate'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
@@ -182,10 +183,11 @@ describe('ticket detail', () => {
   })
 
   it('changes status at once and rolls back with a toast on 422', async () => {
+    const patch = gate()
     setup()
     server.use(
       http.patch('*/api/v1/tickets/1001', async () => {
-        await delay(50)
+        await patch.opened
         return HttpResponse.json({ errors: ['Status is not allowed'] }, { status: 422 })
       }),
     )
@@ -193,6 +195,7 @@ describe('ticket detail', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Solved' }))
 
     expect(screen.getByRole('button', { name: 'Status: Solved' })).toBeInTheDocument()
+    patch.open()
     expect(await screen.findByText('Status is not allowed')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Status: Open' })).toBeInTheDocument()
   })
@@ -276,16 +279,18 @@ describe('ticket detail', () => {
   })
 
   it('says when there are no canned responses, leaving Enter to the field', async () => {
+    const list = gate()
     setup()
     server.use(
       http.get('*/api/v1/canned_responses', async () => {
-        await delay(50)
+        await list.opened
         return HttpResponse.json({ canned_responses: [] })
       }),
     )
     await userEvent.type(await composer(), '#')
 
     expect(screen.getByText('Loading…')).toBeInTheDocument()
+    list.open()
     expect(await screen.findByText('No canned responses')).toBeInTheDocument()
     await userEvent.keyboard('{Enter}')
     expect(await composer()).toHaveValue('#\n')
@@ -340,10 +345,11 @@ describe('ticket detail', () => {
   })
 
   it('shows loading and empty activity, and no tags', async () => {
+    const history = gate()
     setup()
     server.use(
       http.get('*/api/v1/tickets/1001/events', async () => {
-        await delay(50)
+        await history.opened
         return HttpResponse.json({ events: [] })
       }),
     )
@@ -352,17 +358,23 @@ describe('ticket detail', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Show activity' }))
 
     expect(screen.getByLabelText('Loading activity')).toBeInTheDocument()
+    history.open()
     expect(await screen.findByText('No activity')).toBeInTheDocument()
   })
 
   it('keeps a queued edit of the same field when the earlier one is refused', async () => {
+    const first = gate()
+    const second = gate()
     let requests = 0
     setup()
     server.use(
       http.patch('*/api/v1/tickets/1001', async () => {
-        const first = ++requests === 1
-        await delay(first ? 100 : 300)
-        return HttpResponse.json({ errors: [first ? 'First refused' : 'Second refused'] }, { status: 422 })
+        const earlier = ++requests === 1
+        await (earlier ? first : second).opened
+        return HttpResponse.json(
+          { errors: [earlier ? 'First refused' : 'Second refused'] },
+          { status: 422 },
+        )
       }),
     )
     const pick = async (from: string, to: string) => {
@@ -372,8 +384,10 @@ describe('ticket detail', () => {
     await pick('Open', 'Pending')
     await pick('Pending', 'Solved')
 
+    first.open()
     expect(await screen.findByText('First refused')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Status: Solved' })).toBeInTheDocument()
+    second.open()
     expect(await screen.findByText('Second refused')).toBeInTheDocument()
     // Back to what the server last agreed to, not to the refused first choice.
     expect(screen.getByRole('button', { name: 'Status: Open' })).toBeInTheDocument()

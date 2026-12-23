@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cable } from '@/lib/cable'
 import type { OrgMessage, Role, SavedView, Ticket } from '@/lib/types'
 import { directoryFor, directoryUser, meFor, ticketFor } from '@/test/fixtures'
+import { gate } from '@/test/gate'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
@@ -324,14 +325,17 @@ describe('ticket queue', () => {
   })
 
   it('shows saved views loading, then an error with a retry', async () => {
+    const views = gate()
     setup({ path: '/app/tickets?view=99' })
     server.use(
-      http.get('*/api/v1/saved_views', () =>
-        HttpResponse.json({ error: 'boom' }, { status: 500 }),
-      ),
+      http.get('*/api/v1/saved_views', async () => {
+        await views.opened
+        return HttpResponse.json({ error: 'boom' }, { status: 500 })
+      }),
     )
 
     expect(await screen.findByRole('status', { name: 'Loading saved views' })).toBeInTheDocument()
+    views.open()
     expect(await screen.findByText('Saved views did not load.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'This view could not be loaded' })).toBeInTheDocument()
   })
