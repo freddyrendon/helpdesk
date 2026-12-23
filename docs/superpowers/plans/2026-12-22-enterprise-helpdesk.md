@@ -30,7 +30,7 @@
 
 1. **Cross-tenant ID guessing** — a user in sandbox A requesting `/api/v1/tickets/1` that exists only in sandbox B gets 404 (pinned in Task 3 and Task 4 tests).
 2. **Customer leakage** — a customer fetching their own ticket never sees internal notes, events, assignee-only fields, or cable broadcasts of notes (Task 4, Task 9).
-3. **SLA outside business hours / weekends / org time zone** — an urgent ticket created Friday 16:30 America/Chicago with 240-minute first response, hours Mon–Fri 09:00–17:00, is due Monday 11:30 Chicago (Task 6).
+3. **SLA outside business hours / weekends / org time zone** — an urgent ticket created Friday 16:30 America/Chicago with 240-minute first response, hours Mon–Fri 09:00–17:00, is due Monday 12:30 Chicago (30 min Friday + 210 min Monday) (Task 6).
 4. **Expired or deleted sandbox while browsing** — a request whose session's org was purged returns 401 `{error: "session_expired"}` and the SPA sends the visitor to `/demo` with a toast, not a blank screen (Task 12, Task 14).
 5. **Oversized or too many attachments** — a 6 MB file or a 6th file returns 422 with `"Attachments must be 5 MB or smaller"` / `"At most 5 attachments"` and the composer shows it inline (Task 8, Task 16).
 
@@ -175,7 +175,7 @@ The old `app/`, `config/`, `db/`, `frontend/`, `dist/`, `spec/` contents are del
 **Interfaces:**
 - Consumes: Task 4 `TicketUpdater` hook, `TicketEvent`.
 - Produces: `SlaPolicy(organization_id, priority uniq per org, first_response_minutes, resolution_minutes)`; defaults from `Organization#install_defaults!`: urgent 60/240, high 240/1440, normal 480/2880, low 1440/5760 (business minutes). `SlaCalculator.add_business_minutes(org, from_time, minutes) → Time`; `SlaCalculator.apply!(ticket)` sets due dates on create and on priority change (recomputed from `created_at`); `SlaCalculator.state(ticket, now: Time.current) → "ok"|"due_soon"|"breached"|"met"` (`due_soon` = < 25% of window left or < 60 minutes). `SlaBreachJob` every 5 minutes writes one `sla_breached` event per ticket per breach kind (idempotent) and notifies assignee + leads.
-- [ ] **Step 1: Failing tests:** Review Focus #3 case exactly (Fri 2026-12-18 16:30 America/Chicago + 240 → Mon 2026-12-21 11:30 Chicago); start before hours (Mon 07:00 + 60 → Mon 10:00); weekday with empty hours (`"sat"=>nil`) skipped; priority change normal→urgent recomputes; responded ticket state `met`; breach job twice → one event.
+- [ ] **Step 1: Failing tests:** Review Focus #3 case exactly (Fri 2026-12-18 16:30 America/Chicago + 240 → Mon 2026-12-21 12:30 Chicago); start before hours (Mon 07:00 + 60 → Mon 10:00); weekday with empty hours (`"sat"=>nil`) skipped; priority change normal→urgent recomputes; responded ticket state `met`; breach job twice → one event.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: business-hours SLA engine with breach detection`.
 
