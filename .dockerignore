@@ -39,3 +39,13 @@
 # Ignore Docker-related files
 /.dockerignore
 /Dockerfile*
+
+# The SPA is built inside the image.
+/public/*
+/frontend/node_modules
+/frontend/test-results
+/frontend/playwright-report
+
+# Not needed at run time.
+/docs
+/.superpowers

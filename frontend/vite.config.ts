@@ -25,8 +25,20 @@ export default defineConfig({
     // (static extras such as robots.txt live in frontend/public/).
     outDir: '../public',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Libraries every page needs, apart from the app code so that a deploy
+        // leaves them cached. Everything else follows the lazy routes.
+        manualChunks: (id) => {
+          if (/node_modules\/(\.pnpm\/)?(react|react-dom|react-router|scheduler)[@/]/.test(id))
+            return 'react'
+          if (/node_modules\/(\.pnpm\/)?@tanstack[+/]/.test(id)) return 'query'
+        },
+      },
+    },
   },
   test: {
+    include: ['src/**/*.test.{ts,tsx}'], // e2e/ is Playwright's
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost:3000' } },
     setupFiles: ['./src/test/setup.ts'],

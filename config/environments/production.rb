@@ -1,4 +1,6 @@
 require "active_support/core_ext/integer/time"
+require_relative "../../lib/cloudflare_ips"
+require_relative "../../lib/static_cache_control"
 
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
@@ -12,8 +14,13 @@ Rails.application.configure do
   # Full error reports are disabled.
   config.consider_all_requests_local = false
 
-  # Cache assets for far-future expiry since they are all digest stamped.
-  config.public_file_server.headers = { "cache-control" => "public, max-age=#{1.year.to_i}" }
+  # index.html must be revalidated to pick up a deploy; the digest-stamped files
+  # under /assets/ are cached for good (lib/static_cache_control.rb).
+  config.public_file_server.headers = { "cache-control" => "no-cache" }
+  config.middleware.insert_before ActionDispatch::Static, StaticCacheControl
+
+  # Client IPs behind Render's proxies, for the per-IP rate limits (lib/cloudflare_ips.rb).
+  config.action_dispatch.trusted_proxies = ActionDispatch::RemoteIp::TRUSTED_PROXIES + CloudflareIps::RANGES
 
   # Enable serving of images, stylesheets, and JavaScripts from an asset server.
   # config.asset_host = "http://assets.example.com"
@@ -48,14 +55,18 @@ Rails.application.configure do
 
   # Replace the default in-process and non-durable queuing backend for Active Job.
   config.active_job.queue_adapter = :solid_queue
-  config.solid_queue.connects_to = { database: { writing: :queue } }
 
   # Ignore bad email addresses and do not raise email delivery errors.
   # Set this to true and configure the email server for immediate delivery to raise delivery errors.
   # config.action_mailer.raise_delivery_errors = false
 
-  # Set host to be used by links generated in mailer templates.
-  config.action_mailer.default_url_options = { host: ENV.fetch("APP_HOST", "example.com"), protocol: "https" }
+  # The public host name, for the links in mail. Required, so a deploy without it
+  # fails at boot instead of emailing dead links; image builds boot without one.
+  app_host = ENV["APP_HOST"].to_s.delete_prefix("https://").chomp("/").presence
+  app_host ||= "localhost" if ENV["SECRET_KEY_BASE_DUMMY"]
+  raise "APP_HOST is required in production, e.g. APP_HOST=helpdesk.onrender.com" unless app_host
+
+  config.action_mailer.default_url_options = { host: app_host, protocol: "https" }
 
   # No real email: messages are stored as OutboundEmail rows (lib/outbox_delivery.rb)
   # for the in-app outbox.

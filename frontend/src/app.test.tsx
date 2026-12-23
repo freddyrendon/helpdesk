@@ -42,6 +42,7 @@ afterEach(() => vi.mocked(resetCable).mockClear())
 describe('demo landing', () => {
   it('offers four personas, the cold-start note and project links', async () => {
     renderApp('/demo')
+    await screen.findByRole('heading', { level: 1 })
 
     for (const name of Object.values(PERSONA_NAMES)) {
       expect(screen.getByRole('button', { name: new RegExp(name) })).toBeInTheDocument()
@@ -59,7 +60,7 @@ describe('demo landing', () => {
     signedInAs('agent')
     const { router } = renderApp('/demo')
 
-    await userEvent.click(screen.getByRole('button', { name: /Dana Kim/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Dana Kim/ }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/app/tickets'))
     expect(bodies).toEqual([{ role: 'agent' }])
@@ -71,7 +72,7 @@ describe('demo landing', () => {
     signedInAs('customer')
     const { router } = renderApp('/demo')
 
-    await userEvent.click(screen.getByRole('button', { name: /Maria Lopez/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Maria Lopez/ }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/o/acme-cloud'))
   })
@@ -91,7 +92,7 @@ describe('demo landing', () => {
     signedInAs('agent')
     renderApp('/demo')
 
-    await userEvent.click(screen.getByRole('button', { name: /Dana Kim/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Dana Kim/ }))
 
     await waitFor(() => expect(calls).toEqual(['config', 'demo']))
   })
@@ -100,7 +101,7 @@ describe('demo landing', () => {
     capture('/demo', () => HttpResponse.json({ error: 'rate_limited' }, { status: 429 }))
     const { router } = renderApp('/demo')
 
-    await userEvent.click(screen.getByRole('button', { name: /Dana Kim/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /Dana Kim/ }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/too many/i)
     expect(router.state.location.pathname).toBe('/demo')
@@ -307,7 +308,7 @@ describe('sign in and sign up', () => {
     signedInAs('agent')
     const { router } = renderApp('/login')
 
-    await userEvent.type(screen.getByLabelText('Email'), 'dana@acme.test')
+    await userEvent.type(await screen.findByLabelText('Email'), 'dana@acme.test')
     await userEvent.type(screen.getByLabelText('Password'), 'password123')
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
 
@@ -322,7 +323,7 @@ describe('sign in and sign up', () => {
     capture('/session', () => HttpResponse.json({ error }, { status }))
     renderApp('/login')
 
-    await userEvent.type(screen.getByLabelText('Email'), 'dana@acme.test')
+    await userEvent.type(await screen.findByLabelText('Email'), 'dana@acme.test')
     await userEvent.type(screen.getByLabelText('Password'), 'nope')
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
 
@@ -332,7 +333,7 @@ describe('sign in and sign up', () => {
   it('validates before posting', async () => {
     renderApp('/login')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Log in' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByText('Enter your email')).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toHaveAttribute('aria-invalid', 'true')
@@ -348,7 +349,7 @@ describe('sign in and sign up', () => {
     signedInAs('admin')
     const { router } = renderApp('/signup')
 
-    await userEvent.type(screen.getByLabelText('Workspace name'), 'Acme Cloud')
+    await userEvent.type(await screen.findByLabelText('Workspace name'), 'Acme Cloud')
     await userEvent.type(screen.getByLabelText('Your name'), 'Alex Morgan')
     await userEvent.type(screen.getByLabelText('Email'), 'alex@acme.test')
     await userEvent.type(screen.getByLabelText('Password'), 'password123')
@@ -369,10 +370,10 @@ describe('sign in and sign up', () => {
 })
 
 describe('shells and errors', () => {
-  it('gives the portal a skip link', () => {
+  it('gives the portal a skip link', async () => {
     renderApp('/o/acme-cloud/kb')
 
-    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
+    expect(await screen.findByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
   })
 

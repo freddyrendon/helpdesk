@@ -74,4 +74,12 @@ Rails.application.routes.draw do
       post "ai/triage", to: "ai#triage"
     end
   end
+
+  # Every other page is the SPA's. Keep these last.
+  server_paths = %r{\A/(api|api-docs|assets|cable|letter_opener|rails|up)([/.]|\z)}
+  spa_page = lambda do |request|
+    !request.path.match?(server_paths) && (request.format.html? || request.format == Mime::ALL)
+  end
+  root "spa#show"
+  get "*path", to: "spa#show", constraints: spa_page, format: false
 end

@@ -26,25 +26,11 @@ test:
   # db:prepare (CI) would otherwise load db/seeds.rb, the demo template; specs build it when they need it.
   seeds: false
 
+# One database holds everything, Solid Cache, Queue and Cable included (see
+# db/migrate/*_create_solid_tables.rb). DATABASE_URL is all production needs.
 production:
-  primary: &primary_production
-    <<: *default
-    url: <%= ENV["DATABASE_URL"] %>
-    database: helpdesk_production
-    username: helpdesk
-    password: <%= ENV["HELPDESK_DATABASE_PASSWORD"] %>
-  cache:
-    <<: *primary_production
-    url:
-    database: helpdesk_production_cache
-    migrations_paths: db/cache_migrate
-  queue:
-    <<: *primary_production
-    url:
-    database: helpdesk_production_queue
-    migrations_paths: db/queue_migrate
-  cable:
-    <<: *primary_production
-    url:
-    database: helpdesk_production_cable
-    migrations_paths: db/cable_migrate
+  <<: *default
+  url: <%= ENV["DATABASE_URL"] %>
+  # Puma's request threads, Action Cable and, with SOLID_QUEUE_IN_PUMA, the job
+  # threads all share this pool.
+  pool: <%= ENV.fetch("DB_POOL") { 12 } %>

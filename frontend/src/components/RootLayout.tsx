@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Outlet, useNavigate } from 'react-router'
 import { toast } from 'sonner'
+import { FullPageLoader } from '@/components/FullPageStatus'
 import { Toaster } from '@/components/ui/sonner'
 import { forgetIdentity } from '@/features/auth/session'
 import { SESSION_EXPIRED_EVENT } from '@/lib/api'
@@ -23,7 +24,9 @@ export function RootLayout() {
 
   return (
     <>
-      <Outlet />
+      <Suspense fallback={<FullPageLoader />}>
+        <Outlet />
+      </Suspense>
       <Toaster />
     </>
   )

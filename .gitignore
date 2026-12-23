@@ -36,3 +36,7 @@
 
 # SPA build output (pnpm -C frontend build). Static extras live in frontend/public/.
 /public/*
+
+# Playwright output.
+/frontend/test-results/
+/frontend/playwright-report/
