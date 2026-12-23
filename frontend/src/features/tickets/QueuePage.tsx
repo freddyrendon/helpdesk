@@ -28,13 +28,14 @@ export default function QueuePage() {
   const views = useSavedViews()
 
   // The URL is the source of truth: its own filters, or the saved view it names.
-  const viewId = Number(params.get('view')) || undefined
+  const viewParam = params.get('view')
+  const viewId = Number(viewParam)
   const view = views.data?.find((each) => each.id === viewId)
   const own = filtersFromParams(params)
   const filters: Filters = Object.keys(own).length || !view ? own : filtersFromView(view)
   const page = Math.max(1, Number(params.get('page')) || 1)
   // A link to a view is only as good as the view: never stand in every ticket for it.
-  const unresolved = Boolean(viewId) && !Object.keys(own).length && !view
+  const unresolved = viewParam !== null && !Object.keys(own).length && !view
   const ready = !unresolved
   const tickets = useTickets(filters, page, ready)
   // Placeholder rows from the previous list must not be acted on under a missing view.
@@ -278,7 +279,7 @@ export default function QueuePage() {
         <SavedViewsSidebar
           views={views.data ?? []}
           activeId={view && !Object.keys(own).length ? view.id : undefined}
-          unfiltered={!filtered && !viewId}
+          unfiltered={!filtered && viewParam === null}
           loading={views.isLoading}
           failed={views.isError && !views.data}
           onRetry={() => void views.refetch()}

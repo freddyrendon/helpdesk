@@ -11,6 +11,9 @@ export const isMac = () => /Mac|iPhone|iPad/.test(navigator.userAgent)
 
 const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 
+// Only toolbar menus: elsewhere (filters) focus returns to the button, and shortcuts must go on working.
+const TOOLBAR_MENUS = '[role="toolbar"] [aria-haspopup="menu"]'
+
 function matches(event: KeyboardEvent, keys: string) {
   if (keys.toLowerCase().startsWith('mod+')) {
     const mod = isMac() ? event.metaKey : event.ctrlKey
@@ -37,6 +40,10 @@ export function useShortcut(
       if (event.defaultPrevented || !matches(event, keys)) return
       const target = event.target
       if (!allowInInputs && target instanceof Element && target.closest(FIELDS)) return
+      // A letter typed on a closed action menu is meant for the menu, not the page.
+      if (!keys.startsWith('mod+') && target instanceof Element && target.closest(TOOLBAR_MENUS)) {
+        return
+      }
       if (keys.startsWith('mod+')) event.preventDefault()
       latest.current(event)
     }

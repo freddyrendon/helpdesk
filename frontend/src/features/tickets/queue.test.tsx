@@ -388,4 +388,54 @@ describe('ticket queue', () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(counts).toBe(2)
   })
+
+  it('keeps the search when Back returns to it', async () => {
+    const view: SavedView = {
+      id: 12,
+      name: 'Urgent',
+      filters: { priority: ['urgent'] },
+      shared: true,
+      position: 0,
+      icon: null,
+      user_id: null,
+    }
+    const { router } = setup({ views: [view], path: '/app/tickets?status=open' })
+    await row(1001)
+    const search = () => screen.getByRole('searchbox')
+    await userEvent.type(search(), 'printer')
+    await waitFor(() => expect(router.state.location.search).toBe('?status=open&q=printer'))
+    await userEvent.click(screen.getByRole('link', { name: /Urgent/ }))
+    expect(search()).toHaveValue('')
+
+    await act(() => router.navigate(-1))
+    await new Promise((resolve) => setTimeout(resolve, 400))
+
+    expect(router.state.location.search).toBe('?status=open&q=printer')
+    expect(search()).toHaveValue('printer')
+  })
+
+  it('leaves shortcuts alone while a bulk menu button has focus', async () => {
+    const posts: unknown[] = []
+    server.use(
+      http.post('*/api/v1/tickets/bulk', async ({ request }) => {
+        posts.push(await request.json())
+        return HttpResponse.json({ updated: 1, failed: [] })
+      }),
+    )
+    setup()
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select ticket #1001' }))
+
+    screen.getByRole('button', { name: 'Set status' }).focus()
+    await userEvent.keyboard('a')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(posts).toEqual([])
+  })
+
+  it('treats a malformed view id as a missing view', async () => {
+    setup({ path: '/app/tickets?view=abc' })
+
+    expect(await screen.findByRole('heading', { name: 'View not found' })).toBeInTheDocument()
+    expect(listRequests).toEqual([])
+  })
 })

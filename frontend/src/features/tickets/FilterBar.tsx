@@ -1,6 +1,6 @@
 import { ChevronDown, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type Ref } from 'react'
-import { useLocation } from 'react-router'
+import { useLocation, useNavigationType } from 'react-router'
 import { NativeSelect } from '@/components/NativeSelect'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,11 +24,14 @@ interface FilterBarProps {
 function SearchBox({ value, onSearch, ref }: { value: string; onSearch: (q: string) => void; ref: Ref<HTMLInputElement> }) {
   const [text, setText] = useState(value)
   const location = useLocation()
+  const navigation = useNavigationType()
   const [seen, setSeen] = useState(location.key)
   // Clear, a saved view or Back: show what the URL says and forget any pending search.
   if (location.key !== seen) {
     setSeen(location.key)
-    if (!(location.state as { edit?: boolean } | null)?.edit) setText(value)
+    // History keeps the state, so a Back or Forward to an edit must still sync.
+    const ownEdit = navigation !== 'POP' && (location.state as { edit?: boolean } | null)?.edit
+    if (!ownEdit) setText(value)
   }
 
   const search = useRef(onSearch)
