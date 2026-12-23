@@ -1,7 +1,7 @@
-# Staff view automation rules, admins edit them.
+# Role matrix: leads view automation rules, admins edit them.
 class AutomationRulePolicy < ApplicationPolicy
-  def index? = user.staff?
-  def show? = user.staff? && same_organization?
+  def index? = user.lead_or_admin?
+  def show? = user.lead_or_admin? && same_organization?
   def create? = user.admin? && same_organization?
   def update? = create?
   def destroy? = create?
@@ -9,7 +9,7 @@ class AutomationRulePolicy < ApplicationPolicy
 
   class Scope < ApplicationPolicy::Scope
     def resolve
-      user.staff? ? organization_scope : scope.none
+      user.lead_or_admin? ? organization_scope : scope.none
     end
   end
 end

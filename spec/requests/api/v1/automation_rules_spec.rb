@@ -20,7 +20,7 @@ RSpec.describe "Automation rules", type: :request do
     json["automation_rules"].pluck("name")
   end
 
-  %i[agent lead admin].each do |role|
+  %i[lead admin].each do |role|
     it "lets an #{role} list and view the organization's rules in order" do
       sign_in_as(send(role))
 
@@ -36,18 +36,18 @@ RSpec.describe "Automation rules", type: :request do
     end
   end
 
-  it "forbids customers everything" do
-    sign_in_as(customer)
+  %i[customer agent].each do |role|
+    it "forbids an #{role} any view" do
+      sign_in_as(send(role))
 
-    get "/api/v1/automation_rules"
-    expect(response).to have_http_status(:forbidden)
-    get "/api/v1/automation_rules/#{first.id}"
-    expect(response).to have_http_status(:forbidden)
-    post "/api/v1/automation_rules", params: payload, as: :json
-    expect(response).to have_http_status(:forbidden)
+      get "/api/v1/automation_rules"
+      expect(response).to have_http_status(:forbidden)
+      get "/api/v1/automation_rules/#{first.id}"
+      expect(response).to have_http_status(:forbidden)
+    end
   end
 
-  %i[agent lead].each do |role|
+  %i[customer agent lead].each do |role|
     it "forbids an #{role} every write" do
       sign_in_as(send(role))
 
