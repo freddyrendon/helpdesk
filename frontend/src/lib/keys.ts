@@ -8,4 +8,9 @@ export const keys = {
   ticket: (number: number) => ['tickets', 'detail', number] as const,
   /** Prefix of an organization's portal and help center queries. */
   portal: (slug: string) => ['portal', slug] as const,
+  /** Prefix of the staff knowledge base queries. */
+  kb: () => ['kb'] as const,
+  kbArticles: (filters: object = {}) => ['kb', 'articles', filters] as const,
+  kbArticle: (id: string) => ['kb', 'article', id] as const,
+  kbCategories: () => ['kb', 'categories'] as const,
 }

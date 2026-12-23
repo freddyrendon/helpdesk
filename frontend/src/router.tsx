@@ -9,6 +9,7 @@ import { RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
 import { DemoPage } from '@/features/demo/DemoPage'
+import { kbAdminRoutes } from '@/features/kb/adminRoutes'
 import { portalRoutes } from '@/features/portal/routes'
 
 export const routes: RouteObject[] = [
@@ -32,8 +33,7 @@ export const routes: RouteObject[] = [
           { path: 'tickets', element: <Placeholder title="Tickets" /> },
           { path: 'tickets/:number', element: <Placeholder title="Ticket #:number" /> },
           { path: 'dashboard', element: <Placeholder title="Dashboard" /> },
-          { path: 'kb', element: <Placeholder title="Knowledge base" /> },
-          { path: 'kb/:id', element: <Placeholder title="Article" /> },
+          ...kbAdminRoutes,
           { path: 'admin', element: <Navigate to="organization" replace /> },
           { path: 'admin/:section', element: <Placeholder title="Admin: :section" /> },
           { path: 'notifications', element: <Placeholder title="Notifications" /> },

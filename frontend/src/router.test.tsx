@@ -24,7 +24,7 @@ describe('router', () => {
     ['/app/tickets/1001', 'Ticket #1001'],
     ['/app/dashboard', 'Dashboard'],
     ['/app/kb', 'Knowledge base'],
-    ['/app/kb/3', 'Article'],
+    ['/app/kb/3', 'Edit article'],
     ['/app/admin/users', 'Admin: users'],
     ['/app/notifications', 'Notifications'],
     ['/o/acme', 'How can we help?'],
