@@ -271,7 +271,7 @@ describe('command palette', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open command palette' }))
     await userEvent.click(screen.getByRole('option', { name: /Go to dashboard/ }))
 
-    expect(router.state.location.pathname).toBe('/app/dashboard')
+    expect(router.state.location.pathname).toBe('/app/analytics')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

@@ -1,3 +1,4 @@
+import type { AnalyticsReport } from '@/features/analytics/api'
 import type { DirectoryUser, DirectoryUsers, Me, Message, Role, Ticket, TicketDetail } from '@/lib/types'
 
 export const PERSONA_NAMES: Record<Role, string> = {
@@ -105,3 +106,28 @@ export const directoryFor = (users: DirectoryUser[]): DirectoryUsers => ({
   users,
   meta: { page: 1, pages: 1, count: users.length },
 })
+
+/** `GET /api/v1/analytics` with nothing in it, as AnalyticsReport renders it. */
+export function analyticsReport(overrides: Partial<AnalyticsReport> = {}): AnalyticsReport {
+  return {
+    summary: {
+      created: 0,
+      solved: 0,
+      backlog: 0,
+      median_first_response_minutes: null,
+      median_resolution_minutes: null,
+      sla_attainment_pct: null,
+      csat_avg: null,
+      csat_responses: 0,
+    },
+    series: { daily: [{ date: '2026-12-21', created: 0, solved: 0 }] },
+    backlog_by_status: (['new', 'open', 'pending', 'on_hold'] as const).map((status) => ({
+      status,
+      count: 0,
+    })),
+    by_agent: [],
+    heatmap: [],
+    by_category: [],
+    ...overrides,
+  }
+}

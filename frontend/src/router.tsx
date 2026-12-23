@@ -5,6 +5,7 @@ import { PortalShell } from '@/components/PortalShell'
 import { RoleSwitcher } from '@/components/RoleSwitcher'
 import { RootLayout } from '@/components/RootLayout'
 import { RouteErrorPage } from '@/components/RouteErrorPage'
+import { AnalyticsRoute } from '@/features/analytics/AnalyticsRoute'
 import { RequireCustomer, RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
@@ -38,7 +39,8 @@ export const routes: RouteObject[] = [
           { index: true, element: <Navigate to="tickets" replace /> },
           { path: 'tickets', element: <QueueRoute /> },
           { path: 'tickets/:number', element: <TicketRoute /> },
-          { path: 'dashboard', element: <Placeholder title="Dashboard" /> },
+          { path: 'analytics', element: <AnalyticsRoute /> },
+          { path: 'dashboard', element: <Navigate to="/app/analytics" replace /> },
           { path: 'kb', element: <Placeholder title="Knowledge base" /> },
           { path: 'kb/:id', element: <Placeholder title="Article" /> },
           { path: 'admin', element: <Navigate to="organization" replace /> },
