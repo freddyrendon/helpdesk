@@ -49,6 +49,15 @@ RSpec.describe "Organization settings and SLA policies", type: :request do
       expect(json.dig("organization", "business_hours", "wed")).to be_nil
     end
 
+    it "normalizes a Rails zone name to its IANA identifier" do
+      sign_in_as(admin)
+
+      patch "/api/v1/organization", params: { time_zone: "Central Time (US & Canada)" }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(json.dig("organization", "time_zone")).to eq("America/Chicago")
+    end
+
     it "forbids leads and agents" do
       [ lead, agent ].each do |user|
         reset!

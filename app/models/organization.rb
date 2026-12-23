@@ -21,6 +21,7 @@ class Organization < ApplicationRecord
   scope :with_portal, -> { where(template: false) }
 
   before_validation :assign_slug, on: :create
+  before_validation :normalize_time_zone
 
   SLUG_ATTEMPTS = 3
   WEEKDAYS = %w[mon tue wed thu fri sat sun].freeze
@@ -151,6 +152,13 @@ class Organization < ApplicationRecord
     def valid_day?(day)
       day.is_a?(Array) && day.size == 2 && day.all? { |time| time.is_a?(String) && time.match?(CLOCK_TIME) } &&
         day.first < day.last
+    end
+
+    # Rails zone names ("Hawaii") are accepted, but the SPA's Intl needs IANA
+    # ones. An unknown name is left for the validation to reject.
+    def normalize_time_zone
+      identifier = ActiveSupport::TimeZone[time_zone.to_s]&.tzinfo&.identifier
+      self.time_zone = identifier if identifier
     end
 
     def time_zone_must_exist
