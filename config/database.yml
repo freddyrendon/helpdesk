@@ -23,6 +23,8 @@ development:
 test:
   <<: *local
   database: helpdesk_test
+  # db:prepare (CI) would otherwise load db/seeds.rb, the demo template; specs build it when they need it.
+  seeds: false
 
 production:
   primary: &primary_production

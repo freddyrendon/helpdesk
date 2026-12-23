@@ -6,7 +6,8 @@ module Api
       skip_after_action :verify_authorized
 
       def show
-        render json: { ai_enabled: ENV["ANTHROPIC_API_KEY"].present?, demo_enabled: true }
+        render json: { ai_enabled: AiAssistant.enabled?,
+                       demo_enabled: Organization.exists?(template: true) }
       end
     end
   end

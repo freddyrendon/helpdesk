@@ -14,6 +14,7 @@ module Api
         internal = Current.user.staff? && ActiveModel::Type::Boolean.new.cast(params[:internal]) == true
         authorize TicketMessage.new(ticket: @ticket, internal: internal), :create?
 
+        ai_generated = Current.user.staff? && ActiveModel::Type::Boolean.new.cast(params[:ai_generated]) == true
         status = params[:status].presence if Current.user.staff?
         # Setting the status is a ticket change, so it needs the same right as PATCH.
         authorize @ticket, :update? if status
@@ -22,7 +23,7 @@ module Api
 
         updater = TicketUpdater.new(@ticket, actor: Current.user)
         @message = updater.add_message(body: params[:body].to_s, internal: internal, status: status,
-                                       attachments: files)
+                                       attachments: files, ai_generated: ai_generated)
         render :show, status: :created
       end
 

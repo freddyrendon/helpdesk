@@ -14,6 +14,9 @@ class User < ApplicationRecord
   enum :role, ROLES.index_by(&:itself), default: "customer", validate: true
 
   normalizes :email, with: ->(email) { email.strip.downcase }
+  # Emails are unique app-wide; inside a demo sandbox they carry its suffix, so
+  # visitors cannot claim real addresses (or each other's).
+  before_validation :tag_sandbox_email, if: :will_save_change_to_email?
 
   before_create { self.avatar_color ||= AVATAR_COLORS.sample }
   after_update :end_sessions, if: -> { saved_change_to_active? && !active? }
@@ -37,6 +40,11 @@ class User < ApplicationRecord
     lead? || admin?
   end
 
+  # What @mentions match: the email's local part, less a demo sandbox's suffix.
+  def handle
+    email.split("@").first.sub(/\+sb[0-9a-f]{6}\z/, "")
+  end
+
   # The role matrix, as booleans the SPA can switch features on.
   def abilities
     {
@@ -56,6 +64,14 @@ class User < ApplicationRecord
   end
 
   private
+    def tag_sandbox_email
+      suffix = organization&.sandbox_email_suffix
+      local, domain = email.to_s.split("@", 2)
+      return if suffix.nil? || domain.blank? || local.end_with?(suffix)
+
+      self.email = "#{local}#{suffix}@#{domain}"
+    end
+
     def organization_keeps_an_admin
       return unless role_in_database == "admin" && active_in_database
       return if admin? && active?

@@ -44,6 +44,27 @@ RSpec.describe "Ticket messages", type: :request do
   end
 
   describe "POST /tickets/:number/messages" do
+    it "lets staff mark a reply as AI generated" do
+      sign_in_as(agent)
+
+      post "/api/v1/tickets/#{ticket.number}/messages",
+           params: { body: "Suggested reply", ai_generated: true }, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(json["message"]).to include("ai_generated" => true)
+      expect(ticket.messages.find_by!(body: "Suggested reply")).to be_ai_generated
+    end
+
+    it "ignores ai_generated from a customer" do
+      sign_in_as(customer)
+
+      post "/api/v1/tickets/#{ticket.number}/messages",
+           params: { body: "Not from a robot", ai_generated: true }, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(ticket.messages.find_by!(body: "Not from a robot")).not_to be_ai_generated
+    end
+
     it "reopens a solved ticket when the customer replies" do
       ticket.update!(status: "solved")
       sign_in_as(customer)

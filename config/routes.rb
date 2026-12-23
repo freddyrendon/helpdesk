@@ -17,6 +17,8 @@ Rails.application.routes.draw do
       resource :session, only: %i[create destroy]
       resources :attachments, only: :show
       post "registrations", to: "registrations#create"
+      post "demo", to: "demo#create"
+      post "demo/switch", to: "demo#switch"
       post "portal/:org_slug/registrations", to: "registrations#create_customer"
       get "me", to: "me#show"
       resources :kb_articles, only: %i[index show create update destroy]
@@ -43,12 +45,17 @@ Rails.application.routes.draw do
       resources :users, only: %i[index show create update] do
         patch :deactivate, on: :member
       end
+      namespace :directory do
+        resources :users, only: :index
+      end
 
       post "tickets/bulk", to: "ticket_bulk#create", as: :tickets_bulk
       resources :tickets, param: :number, only: %i[index show create update],
                           constraints: { number: /\d+/ } do
         get :events, on: :member
         resources :messages, controller: "ticket_messages", only: %i[index create]
+        post "ai/summary", to: "/api/v1/ai#summary"
+        post "ai/suggest_reply", to: "/api/v1/ai#suggest_reply"
       end
       resources :teams, :categories, :tags, :saved_views, :canned_responses, only: %i[index create update destroy]
       post "canned_responses/:id/render", to: "canned_responses#fill"
@@ -58,6 +65,7 @@ Rails.application.routes.draw do
       resources :outbound_emails, only: :index
       resources :audit_events, only: :index
       resource :analytics, controller: "analytics", only: :show
+      post "ai/triage", to: "ai#triage"
     end
   end
 end

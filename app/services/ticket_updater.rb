@@ -84,10 +84,10 @@ class TicketUpdater
   # solved ticket; the first public staff reply stamps first_responded_at and
   # moves a new ticket to open. Staff may pass `status` to set it in the same
   # change ("send and solve"). TicketMessage validates the attachments.
-  def add_message(body:, internal: false, attachments: [], status: nil)
+  def add_message(body:, internal: false, attachments: [], status: nil, ai_generated: false)
     Ticket.transaction do
       ticket.lock!
-      message = ticket.messages.new(author: actor, body: body, internal: internal)
+      message = ticket.messages.new(author: actor, body: body, internal: internal, ai_generated: ai_generated)
       message.attachments = attachments if attachments.present?
       message.save!
 

@@ -68,7 +68,67 @@ class Organization < ApplicationRecord
     end
   end
 
+  # "+sb<hex>" for a demo sandbox (slug acme-<hex>), the suffix SandboxCloner
+  # gives its users' emails; nil for any other organization.
+  def sandbox_email_suffix
+    hex = slug.to_s[/-(\h{6})\z/, 1] if sandbox?
+    "+sb#{hex}" if hex
+  end
+
+  # Deletes the organization and everything in it with bulk deletes in
+  # dependency order, no callbacks: a demo sandbox has thousands of rows.
+  # The row is locked first; with a block, it is purged only if the block,
+  # given the locked organization, says so (it may have been used meanwhile).
+  # Once committed, its users' sockets are closed and blobs only its messages
+  # used are purged; blobs shared with the template (or anyone else) stay.
+  # Returns whether it was purged.
+  def purge!
+    signed_in = nil
+    blob_ids = transaction do
+      locked = self.class.lock.find_by(id: id)
+      next unless locked && (!block_given? || yield(locked))
+
+      signed_in = users.where(id: Session.select(:user_id)).to_a
+      delete_everything
+    end
+    return false unless blob_ids
+
+    disconnect(signed_in)
+    ActiveStorage::Blob.where(id: blob_ids).where.not(id: ActiveStorage::Attachment.select(:blob_id))
+                       .find_each(&:purge_later)
+    true
+  end
+
   private
+    # Returns the ids of the blobs its attachments used.
+    def delete_everything
+      ticket_ids = tickets.select(:id)
+      attachments = ActiveStorage::Attachment.where(
+        record_type: TicketMessage.name, record_id: TicketMessage.where(ticket_id: ticket_ids).select(:id)
+      )
+      attachments.distinct.pluck(:blob_id).tap do
+        attachments.delete_all
+        Session.where(user_id: users.select(:id)).delete_all
+        notifications.delete_all
+        ArticleVote.where(kb_article_id: kb_articles.select(:id)).delete_all
+        [ Tagging, TicketEvent, TicketMessage ].each { |model| model.where(ticket_id: ticket_ids).delete_all }
+        tickets.delete_all
+        TeamMembership.where(team_id: teams.select(:id)).delete_all
+        [ kb_articles, kb_categories, canned_responses, saved_views, automation_rules, tags, categories, teams,
+          sla_policies, outbound_emails, users ].each(&:delete_all)
+        self.class.where(id: id).delete_all
+      end
+    end
+
+    # Sockets opened with a session that is now gone; reconnecting fails.
+    def disconnect(users)
+      users.each do |user|
+        user.disconnect_cable
+      rescue StandardError => error
+        Rails.error.report(error, handled: true, context: { organization_id: id, user_id: user.id })
+      end
+    end
+
     def assign_slug
       return if slug.present? || name.blank?
 

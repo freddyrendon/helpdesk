@@ -13,6 +13,9 @@ shared: &shared
   sla_breach:
     class: SlaBreachJob
     schedule: every 5 minutes
+  sandbox_purge:
+    class: SandboxPurgeJob
+    schedule: every hour
 
 development:
   <<: *shared
