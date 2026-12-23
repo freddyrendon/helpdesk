@@ -42,7 +42,7 @@ function destinations(me: Me): [label: string, path: string][] {
   }
   return [
     ['Go to tickets', '/app/tickets'],
-    ['Go to dashboard', '/app/dashboard'],
+    ['Go to dashboard', '/app/analytics'],
     ['Go to knowledge base', '/app/kb'],
     ['Go to admin', '/app/admin'],
     ['Go to notifications', '/app/notifications'],

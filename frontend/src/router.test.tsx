@@ -2,6 +2,8 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
+// The route is lazy; loading its chunk here keeps a slow first import out of `findBy`'s timeout.
+import '@/features/analytics/DashboardPage'
 import { meFor } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
@@ -22,7 +24,7 @@ describe('router', () => {
     ['/demo', 'Every side of a support desk, one click away'],
     ['/app/tickets', 'Tickets'],
     ['/app/tickets/1001', '#1001Ticket subject 1001'],
-    ['/app/dashboard', 'Dashboard'],
+    ['/app/analytics', 'Dashboard'],
     ['/app/kb', 'Knowledge base'],
     ['/app/kb/3', 'Article'],
     ['/app/admin/users', 'Admin: users'],
@@ -43,6 +45,7 @@ describe('router', () => {
     ['/', '/demo'],
     ['/app', '/app/tickets'],
     ['/app/admin', '/app/admin/organization'],
+    ['/app/dashboard', '/app/analytics'],
   ])('redirects %s to %s', async (from, to) => {
     const router = renderAt(from)
 

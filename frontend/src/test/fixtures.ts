@@ -1,3 +1,4 @@
+import type { AnalyticsReport } from '@/features/analytics/api'
 import type {
   DirectoryUser,
   DirectoryUsers,
@@ -123,6 +124,31 @@ export function notificationFor(id: number, overrides: Partial<Notification> = {
     read_at: null,
     created_at: '2026-12-21T12:00:00Z',
     ticket: { number: 1000 + id, subject: `Ticket subject ${1000 + id}` },
+    ...overrides,
+  }
+}
+
+/** `GET /api/v1/analytics` with nothing in it, as AnalyticsReport renders it. */
+export function analyticsReport(overrides: Partial<AnalyticsReport> = {}): AnalyticsReport {
+  return {
+    summary: {
+      created: 0,
+      solved: 0,
+      backlog: 0,
+      median_first_response_minutes: null,
+      median_resolution_minutes: null,
+      sla_attainment_pct: null,
+      csat_avg: null,
+      csat_responses: 0,
+    },
+    series: { daily: [{ date: '2026-12-21', created: 0, solved: 0 }] },
+    backlog_by_status: (['new', 'open', 'pending', 'on_hold'] as const).map((status) => ({
+      status,
+      count: 0,
+    })),
+    by_agent: [],
+    heatmap: [],
+    by_category: [],
     ...overrides,
   }
 }

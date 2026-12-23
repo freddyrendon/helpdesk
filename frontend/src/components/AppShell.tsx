@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 
 const NAV_ITEMS = [
   { to: '/app/tickets', label: 'Tickets', icon: Inbox },
-  { to: '/app/dashboard', label: 'Dashboard', icon: BarChart3 },
+  { to: '/app/analytics', label: 'Dashboard', icon: BarChart3 },
   { to: '/app/kb', label: 'Knowledge base', icon: BookOpen },
   { to: '/app/admin', label: 'Admin', icon: Settings },
 ]
