@@ -31,6 +31,8 @@ export default defineConfig({
     environmentOptions: { jsdom: { url: 'http://localhost:3000' } },
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
+    // Above asyncUtilTimeout (src/test/setup.ts), so a slow findBy reports itself.
+    testTimeout: 20_000,
     unstubGlobals: true,
     // Node's own `localStorage` global would otherwise shadow jsdom's.
     execArgv: ['--no-experimental-webstorage'],
