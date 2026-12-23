@@ -27,11 +27,12 @@ describe('router', () => {
     ['/app/kb/3', 'Article'],
     ['/app/admin/users', 'Admin: users'],
     ['/app/notifications', 'Notifications'],
-    ['/o/acme', 'Help center'],
-    ['/o/acme/tickets/new', 'New ticket'],
-    ['/o/acme/tickets/1001', 'Ticket #1001'],
+    ['/o/acme', 'How can we help?'],
+    ['/o/acme/tickets/new', 'Submit a request'],
+    ['/o/acme/tickets', 'My requests'],
+    ['/o/acme/tickets/1001', 'Cannot sign in'],
     ['/o/acme/kb', 'Knowledge base'],
-    ['/o/acme/kb/reset-password', 'Article'],
+    ['/o/acme/kb/reset-password', 'How to reset your password'],
     ['/nope', 'Page not found'],
   ])('renders %s', async (path, heading) => {
     renderAt(path)

@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { AppConfig } from '@/lib/types'
+import { portalHandlers } from './portal'
 
 /** Default API handlers shared by every test. Feature tasks add theirs here. */
 export const handlers = [
@@ -7,4 +8,5 @@ export const handlers = [
     HttpResponse.json<AppConfig>({ ai_enabled: false, demo_enabled: true }),
   ),
   http.get('*/api/v1/me', () => HttpResponse.json({ error: 'unauthenticated' }, { status: 401 })),
+  ...portalHandlers,
 ]

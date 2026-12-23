@@ -6,4 +6,6 @@ export const keys = {
   allTickets: () => ['tickets'] as const,
   tickets: (filters: object = {}) => ['tickets', 'list', filters] as const,
   ticket: (number: number) => ['tickets', 'detail', number] as const,
+  /** Prefix of an organization's portal and help center queries. */
+  portal: (slug: string) => ['portal', slug] as const,
 }

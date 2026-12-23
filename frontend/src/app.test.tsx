@@ -175,7 +175,9 @@ describe('route guards', () => {
   it('leaves the public help center open', async () => {
     const { router } = renderApp('/o/acme-cloud/kb')
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Knowledge base' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Knowledge base' }),
+    ).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/o/acme-cloud/kb')
   })
 

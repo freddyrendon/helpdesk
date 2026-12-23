@@ -5,16 +5,11 @@ import { PortalShell } from '@/components/PortalShell'
 import { RoleSwitcher } from '@/components/RoleSwitcher'
 import { RootLayout } from '@/components/RootLayout'
 import { RouteErrorPage } from '@/components/RouteErrorPage'
-import { RequireCustomer, RequireStaff } from '@/features/auth/guards'
+import { RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SignupPage } from '@/features/auth/SignupPage'
 import { DemoPage } from '@/features/demo/DemoPage'
-
-const customerOnly = (title: string) => (
-  <RequireCustomer>
-    <Placeholder title={title} />
-  </RequireCustomer>
-)
+import { portalRoutes } from '@/features/portal/routes'
 
 export const routes: RouteObject[] = [
   {
@@ -44,17 +39,7 @@ export const routes: RouteObject[] = [
           { path: 'notifications', element: <Placeholder title="Notifications" /> },
         ],
       },
-      {
-        path: '/o/:slug',
-        element: <PortalShell />,
-        children: [
-          { index: true, element: <Placeholder title="Help center" /> },
-          { path: 'tickets/new', element: customerOnly('New ticket') },
-          { path: 'tickets/:number', element: customerOnly('Ticket #:number') },
-          { path: 'kb', element: <Placeholder title="Knowledge base" /> },
-          { path: 'kb/:articleSlug', element: <Placeholder title="Article" /> },
-        ],
-      },
+      { path: '/o/:slug', element: <PortalShell />, children: portalRoutes },
       { path: '*', element: <Placeholder title="Page not found" /> },
     ],
   },
