@@ -44,7 +44,12 @@ module Authentication
       # with the sockets it authorized (a demo visitor switching persona, say).
       if (previous = find_session_by_cookie)
         previous.destroy
-        previous.user.disconnect_cable
+        begin
+          previous.user.disconnect_cable
+        rescue StandardError => error
+          # The old sockets fail to authorize on their next reconnect anyway.
+          Rails.error.report(error, handled: true)
+        end
       end
       reset_session
       Current.session = user.sessions.create!(user_agent: request.user_agent, ip_address: request.remote_ip)

@@ -68,13 +68,40 @@ class Organization < ApplicationRecord
     end
   end
 
+  # "+sb<hex>" for a demo sandbox (slug acme-<hex>), the suffix SandboxCloner
+  # gives its users' emails; nil for any other organization.
+  def sandbox_email_suffix
+    hex = slug.to_s[/-(\h{6})\z/, 1] if sandbox?
+    "+sb#{hex}" if hex
+  end
+
   # Deletes the organization and everything in it with bulk deletes in
   # dependency order, no callbacks: a demo sandbox has thousands of rows.
-  # Its users' sockets are closed first. Blobs that only its messages used are
-  # purged afterwards; blobs shared with the template (or anyone else) stay.
+  # The row is locked first; with a block, it is purged only if the block,
+  # given the locked organization, says so (it may have been used meanwhile).
+  # Once committed, its users' sockets are closed and blobs only its messages
+  # used are purged; blobs shared with the template (or anyone else) stay.
+  # Returns whether it was purged.
   def purge!
-    disconnect_signed_in_users
+    signed_in = nil
     blob_ids = transaction do
+      locked = self.class.lock.find_by(id: id)
+      next unless locked && (!block_given? || yield(locked))
+
+      signed_in = users.where(id: Session.select(:user_id)).to_a
+      delete_everything
+    end
+    return false unless blob_ids
+
+    disconnect(signed_in)
+    ActiveStorage::Blob.where(id: blob_ids).where.not(id: ActiveStorage::Attachment.select(:blob_id))
+                       .find_each(&:purge_later)
+    true
+  end
+
+  private
+    # Returns the ids of the blobs its attachments used.
+    def delete_everything
       ticket_ids = tickets.select(:id)
       attachments = ActiveStorage::Attachment.where(
         record_type: TicketMessage.name, record_id: TicketMessage.where(ticket_id: ticket_ids).select(:id)
@@ -92,14 +119,10 @@ class Organization < ApplicationRecord
         self.class.where(id: id).delete_all
       end
     end
-    ActiveStorage::Blob.where(id: blob_ids).where.not(id: ActiveStorage::Attachment.select(:blob_id))
-                       .find_each(&:purge_later)
-  end
 
-  private
-    # Only users with a session can have a socket open.
-    def disconnect_signed_in_users
-      users.where(id: Session.select(:user_id)).find_each do |user|
+    # Sockets opened with a session that is now gone; reconnecting fails.
+    def disconnect(users)
+      users.each do |user|
         user.disconnect_cable
       rescue StandardError => error
         Rails.error.report(error, handled: true, context: { organization_id: id, user_id: user.id })

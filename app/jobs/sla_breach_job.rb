@@ -5,24 +5,26 @@
 class SlaBreachJob < ApplicationJob
   queue_as :default
 
+  # Each kind's target was missed: due before it was met, or before now.
   KINDS = {
-    "first_response" => [ :first_response_due_at, "COALESCE(tickets.first_responded_at, tickets.solved_at)" ],
-    "resolution" => [ :resolution_due_at, "tickets.solved_at" ]
+    "first_response" => "tickets.first_response_due_at < " \
+                        "COALESCE(tickets.first_responded_at, tickets.solved_at, CAST(:now AS timestamp))",
+    "resolution" => "tickets.resolution_due_at < COALESCE(tickets.solved_at, CAST(:now AS timestamp))"
   }.freeze
 
   def perform(now: Time.current)
-    KINDS.each do |kind, (due_column, done_sql)|
-      breached(kind, due_column, done_sql, now).find_each { |ticket| record(ticket, kind) }
+    KINDS.each_key do |kind|
+      breached(kind, now).find_each { |ticket| record(ticket, kind) }
     end
   end
 
   private
-    def breached(kind, due_column, done_sql, now)
+    def breached(kind, now)
       recorded = TicketEvent.select(1).where(action: "sla_breached").where("ticket_events.ticket_id = tickets.id")
                             .where("ticket_events.data->>'kind' = ?", kind)
       # The demo template's breaches are part of its data; sandboxes cloned from it are live.
       Ticket.joins(:organization).where(organizations: { template: false })
-            .where("tickets.#{due_column} < COALESCE(#{done_sql}, CAST(? AS timestamp))", now)
+            .where(KINDS.fetch(kind), now: now)
             .where("NOT EXISTS (?)", recorded)
     end
 

@@ -95,9 +95,15 @@ class AnalyticsReport
       }
     end
 
+    MEDIAN_MINUTES = {
+      "first_responded_at" => "percentile_cont(0.5) WITHIN GROUP " \
+                              "(ORDER BY EXTRACT(EPOCH FROM tickets.first_responded_at - tickets.created_at) / 60.0)",
+      "solved_at" => "percentile_cont(0.5) WITHIN GROUP " \
+                     "(ORDER BY EXTRACT(EPOCH FROM tickets.solved_at - tickets.created_at) / 60.0)"
+    }.freeze
+
     def median_minutes(column)
-      Arel.sql("percentile_cont(0.5) WITHIN GROUP " \
-               "(ORDER BY EXTRACT(EPOCH FROM tickets.#{column} - tickets.created_at) / 60.0)")
+      Arel.sql(MEDIAN_MINUTES.fetch(column))
     end
 
     def round(value, digits)
@@ -136,9 +142,10 @@ class AnalyticsReport
     end
 
     def heatmap
-      dow = Arel.sql("EXTRACT(DOW FROM #{local('created_at')})::int")
-      hour = Arel.sql("EXTRACT(HOUR FROM #{local('created_at')})::int")
-      created.group(dow, hour).count.sort.map { |(day, at), count| { dow: day, hour: at, count: count } }
+      zone = @zone.tzinfo.identifier
+      dow = Ticket.sanitize_sql([ "EXTRACT(DOW FROM (tickets.created_at AT TIME ZONE 'UTC') AT TIME ZONE ?)::int", zone ])
+      hour = Ticket.sanitize_sql([ "EXTRACT(HOUR FROM (tickets.created_at AT TIME ZONE 'UTC') AT TIME ZONE ?)::int", zone ])
+      created.group(Arel.sql(dow), Arel.sql(hour)).count.sort.map { |(day, at), count| { dow: day, hour: at, count: count } }
     end
 
     def by_category

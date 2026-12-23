@@ -64,6 +64,50 @@ RSpec.describe SandboxPurgeJob do
     expect { described_class.perform_now }.to have_broadcasted_to("action_cable/#{dana.to_gid_param}")
   end
 
+  it "closes sockets only once the sandbox's sessions are gone" do
+    stale = sandbox(2.days.ago)
+    stale.users.find_by!(demo_persona: "agent").sessions.create!
+    sessions_left = nil
+    allow_any_instance_of(User).to receive(:disconnect_cable) { sessions_left = Session.count }
+
+    described_class.perform_now
+
+    expect(sessions_left).to eq(0)
+  end
+
+  it "keeps a sandbox that was used again before its lock was taken" do
+    stale = sandbox(2.days.ago)
+    allow(described_class).to receive(:idle?).and_return(false)
+
+    described_class.perform_now
+
+    expect(Organization.exists?(stale.id)).to be(true)
+  end
+
+  describe ".make_room" do
+    it "is true under the cap" do
+      sandbox(1.minute.ago)
+
+      expect(described_class.make_room(max: 2)).to be(true)
+    end
+
+    it "purges the longest-idle sandbox at the cap" do
+      older = sandbox(2.hours.ago)
+      newer = sandbox(1.hour.ago)
+
+      expect(described_class.make_room(max: 2)).to be(true)
+      expect(Organization.exists?(older.id)).to be(false)
+      expect(Organization.exists?(newer.id)).to be(true)
+    end
+
+    it "is false when every sandbox is in use" do
+      busy = [ sandbox(1.minute.ago), sandbox(10.minutes.ago) ]
+
+      expect(described_class.make_room(max: 2)).to be(false)
+      expect(Organization.where(id: busy.map(&:id)).count).to eq(2)
+    end
+  end
+
   it "purges the rest even when disconnecting fails" do
     stale = sandbox(2.days.ago)
     stale.users.first.sessions.create!

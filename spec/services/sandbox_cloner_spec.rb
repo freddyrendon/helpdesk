@@ -102,19 +102,43 @@ RSpec.describe SandboxCloner do
     expect(sandbox.tickets.maximum(:created_at)).to be_within(1.second).of(5.minutes.ago)
 
     shifted = ->(scope, column) { scope.order(:number).pluck(column) }
-    %i[created_at updated_at first_response_due_at resolution_due_at first_responded_at solved_at last_activity_at]
-      .each do |column|
+    %i[created_at updated_at first_responded_at solved_at last_activity_at].each do |column|
       expected = shifted.call(template.tickets, column).map { |time| time && time + offset }
       expect(shifted.call(sandbox.tickets, column).zip(expected)).to all(satisfy { |a, b| a.nil? ? b.nil? : (a - b).abs < 1 })
+    end
+    # Due dates of finished or breached targets move with everything else.
+    settled = ->(organization) { organization.tickets.where.not(solved_at: nil) }
+    %i[first_response_due_at resolution_due_at].each do |column|
+      expected = shifted.call(settled.call(template), column).map { |time| time && time + offset }
+      expect(shifted.call(settled.call(sandbox), column).zip(expected)).to all(satisfy { |a, b| a.nil? ? b.nil? : (a - b).abs < 1 })
     end
     expect(sandbox.notifications.maximum(:created_at)).to be_within(1.second).of(template.notifications.maximum(:created_at) + offset)
     expect(events(sandbox).maximum(:created_at)).to be_within(1.second).of(events(template).maximum(:created_at) + offset)
   end
 
-  it "keeps the SLA picture: the same tickets are breached" do
+  it "keeps the SLA picture: tickets breached in the template are breached in the sandbox" do
     breached = ->(organization) { organization.tickets.with_sla_state("breached").order(:number).pluck(:number) }
 
-    expect(breached.call(sandbox)).to eq(breached.call(template))
+    expect(breached.call(sandbox)).to include(*breached.call(template))
+  end
+
+  it "counts running SLA targets again from the shifted creation time, so they fall in business hours" do
+    running = sandbox.tickets.where(solved_at: nil)
+                     .where.not(id: TicketEvent.where(action: "sla_breached").select(:ticket_id)).to_a
+    expect(running).not_to be_empty
+
+    zone = ActiveSupport::TimeZone[sandbox.time_zone]
+    running.each do |ticket|
+      policy = ticket.sla_policy
+      expect(ticket.resolution_due_at)
+        .to eq(SlaCalculator.add_business_minutes(sandbox, ticket.created_at, policy.resolution_minutes).floor(6))
+      unless ticket.first_responded_at
+        expect(ticket.first_response_due_at)
+          .to eq(SlaCalculator.add_business_minutes(sandbox, ticket.created_at, policy.first_response_minutes).floor(6))
+      end
+      local = ticket.resolution_due_at.in_time_zone(zone)
+      expect(local.on_weekday? && local.strftime("%H:%M").between?("09:00", "17:00")).to be(true), ticket.number.to_s
+    end
   end
 
   it "rewrites emails with the sandbox's suffix, and keeps personas" do
@@ -149,6 +173,27 @@ RSpec.describe SandboxCloner do
     scoped = connection.tables.select { |table| connection.column_exists?(table, :organization_id) }
 
     expect(scoped - described_class::TABLES.keys - described_class::SKIPPED).to be_empty
+  end
+
+  it "drops ids that have no copy instead of keeping template ids" do
+    rule = template.automation_rules.find_by!(name: "Route billing questions to the Billing team")
+    view = template.saved_views.find_by!(name: "Billing queue")
+    gone = Team.maximum(:id) + 1000
+    rule.update_columns(actions: [ { "type" => "set_team", "value" => gone } ])
+    view.update_columns(filters: view.filters.merge("team_id" => gone.to_s, "category_id" => [ gone.to_s ]))
+
+    copy = sandbox
+    expect(copy.automation_rules.find_by!(name: rule.name).actions).to eq([ { "type" => "set_team", "value" => nil } ])
+    filters = copy.saved_views.find_by!(name: view.name).filters
+    expect(filters).not_to have_key("team_id")
+    expect(filters["category_id"]).to eq([])
+  end
+
+  it "retries with new digits when the slug or an email is taken" do
+    taken = described_class.call(template: template).slug.delete_prefix("acme-")
+    allow(SecureRandom).to receive(:hex).with(3).and_return(taken, "abc123")
+
+    expect(described_class.call(template: template).slug).to eq("acme-abc123")
   end
 
   it "refuses an organization that is not a template" do

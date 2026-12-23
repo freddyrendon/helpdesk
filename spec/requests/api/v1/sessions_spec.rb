@@ -92,6 +92,16 @@ RSpec.describe "Sessions", type: :request do
       expect(response).to have_http_status(:ok)
     end
 
+    it "still signs in when closing the old sockets fails" do
+      sign_in
+      allow_any_instance_of(User).to receive(:disconnect_cable).and_raise(RuntimeError, "cable down")
+
+      sign_in
+
+      expect(response).to have_http_status(:ok)
+      expect(user.sessions.count).to eq(1)
+    end
+
     it "does the same when the visitor registers a new account" do
       sign_in
 

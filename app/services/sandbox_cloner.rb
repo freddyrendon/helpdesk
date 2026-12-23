@@ -104,6 +104,7 @@ class SandboxCloner
               "PRIMARY KEY (tbl, old_id)) ON COMMIT DROP")
       TABLES.each { |table, spec| copy(table, spec, hex) }
       remap_rules_and_views
+      realign_sla_targets
       execute("DROP TABLE #{MAP}")
       sandbox
     end
@@ -196,17 +197,46 @@ class SandboxCloner
         filters = view.filters.to_h do |key, value|
           [ key, VIEW_FILTER_IDS[key] ? remap(value, ids[VIEW_FILTER_IDS[key]]) : value ]
         end
-        view.update_columns(filters: filters)
+        view.update_columns(filters: filters.compact)
       end
     end
 
-    # Rewrites ids (Integers or digit Strings, alone or in lists, keeping their
-    # type); anything else ("me", "none") stays.
-    def remap(value, ids)
-      return value.map { |item| remap(item, ids) } if value.is_a?(Array)
-      return value unless value.to_s.match?(/\A\d+\z/) && (new = ids[value.to_i])
+    # Shifting by an arbitrary offset moves due dates out of business hours.
+    # Targets still running (no breach recorded, not met) are counted again from
+    # the shifted created_at, as SlaCalculator would for a new ticket.
+    def realign_sla_targets
+      policies = sandbox.sla_policies.index_by(&:id)
+      breached = TicketEvent.where(action: "sla_breached").select(:ticket_id)
+      rows = sandbox.tickets.where(solved_at: nil).where.not(sla_policy_id: nil).where.not(id: breached)
+                    .pluck(:id, :created_at, :sla_policy_id, :first_responded_at)
+      values = rows.filter_map do |id, created_at, policy_id, responded_at|
+        policy = policies[policy_id] or next
+        first = responded_at ? nil : due_at(created_at, policy.first_response_minutes)
+        "(#{id.to_i}, #{quote(first)}::timestamp, #{quote(due_at(created_at, policy.resolution_minutes))}::timestamp)"
+      end
+      return if values.empty?
 
-      value.is_a?(String) ? new.to_s : new
+      execute("UPDATE tickets SET first_response_due_at = COALESCE(v.first_due, tickets.first_response_due_at), " \
+              "resolution_due_at = COALESCE(v.resolution_due, tickets.resolution_due_at) " \
+              "FROM (VALUES #{values.join(', ')}) AS v(id, first_due, resolution_due) WHERE tickets.id = v.id")
+    end
+
+    def due_at(created_at, minutes)
+      SlaCalculator.add_business_minutes(sandbox, created_at, minutes)
+    rescue SlaCalculator::Unreachable
+      nil
+    end
+
+    # Rewrites ids (Integers or digit Strings, alone or in lists, keeping their
+    # type); anything else ("me", "none") stays. An id with no copy (the record
+    # was deleted from the template) becomes nil, or leaves its list: never a
+    # template id.
+    def remap(value, ids)
+      return value.filter_map { |item| remap(item, ids) } if value.is_a?(Array)
+      return value unless value.to_s.match?(/\A\d+\z/)
+
+      new = ids[value.to_i]
+      value.is_a?(String) ? new&.to_s : new
     end
 
     def quote(value) = connection.quote(value)
