@@ -15,7 +15,8 @@ RSpec.describe "Passwords", type: :request do
   end
 
   def reset_password(token, password: "new-password-1", confirmation: password)
-    put "/api/v1/passwords/#{token}", params: { password: password, password_confirmation: confirmation }, as: :json
+    put "/api/v1/passwords",
+        params: { token: token, password: password, password_confirmation: confirmation }, as: :json
   end
 
   def expect_accepted_silently
@@ -53,9 +54,22 @@ RSpec.describe "Passwords", type: :request do
       end
     end
 
-    it "enqueues the email" do
-      expect { post "/api/v1/passwords", params: { email: user.email }, as: :json }
-        .to have_enqueued_mail(AccountMailer, :password_reset)
+    it "does the same work in the request whether or not the account exists" do
+      [ user.email, "nobody@example.com" ].each do |email|
+        queries = []
+        subscriber = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('"users"') }
+
+        expect do
+          ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+            post "/api/v1/passwords", params: { email: email }, as: :json
+          end
+        end.to have_enqueued_job(PasswordResetJob).with(email: email, organization_slug: "").exactly(:once)
+        expect(queries).to be_empty
+      end
+    end
+
+    it "keeps addresses out of the job log" do
+      expect(PasswordResetJob.log_arguments).to be(false)
     end
 
     it "answers the same, sending nothing, for anyone who cannot reset" do
@@ -112,6 +126,20 @@ RSpec.describe "Passwords", type: :request do
       reset_password(token)
 
       expect(user.reload.invitation_accepted_at).to be_present
+    end
+
+    it "loses to a password set between the lookup and the lock" do
+      user.sessions.create!
+      allow_any_instance_of(User).to receive(:with_lock).and_wrap_original do |original, *args, &block|
+        User.find(original.receiver.id).update!(password: "winner-password-1")
+        original.call(*args, &block)
+      end
+
+      reset_password(token)
+
+      expect_not_found
+      expect(user.reload.authenticate("winner-password-1")).to be_truthy
+      expect(user.sessions.count).to eq(1)
     end
 
     it "works only once" do

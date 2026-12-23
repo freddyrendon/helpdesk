@@ -209,6 +209,9 @@ paths:
                         nullable: true
                       handle:
                         type: string
+                      invitation_pending:
+                        type: boolean
+                        description: Sent to leads and admins only
                     required:
                     - id
                     - name
@@ -303,6 +306,9 @@ paths:
                         nullable: true
                       handle:
                         type: string
+                      invitation_pending:
+                        type: boolean
+                        description: Sent to leads and admins only
                     required:
                     - id
                     - name
@@ -332,18 +338,15 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error"
-  "/api/v1/invitations/{token}":
-    parameters:
-    - name: token
-      in: path
-      schema:
-        type: string
-      required: true
-    get:
+  "/api/v1/invitations/lookup":
+    post:
       summary: Look up an invitation
       tags:
       - Account access
       security: []
+      description: A POST so the token stays out of request logs. Rate limited per
+        IP.
+      parameters: []
       responses:
         '200':
           description: the invitation
@@ -376,11 +379,22 @@ paths:
                 required:
                 - invitation
         '404':
-          description: invalid, expired or used token
+          description: invalid, expired, revoked or used token
           content:
             application/json:
               schema:
                 "$ref": "#/components/schemas/error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token:
+                  type: string
+              required:
+              - token
+  "/api/v1/invitations/accept":
     post:
       summary: 'Accept an invitation: set the password and sign in'
       tags:
@@ -423,6 +437,9 @@ paths:
                         nullable: true
                       handle:
                         type: string
+                      invitation_pending:
+                        type: boolean
+                        description: Sent to leads and admins only
                     required:
                     - id
                     - name
@@ -441,7 +458,7 @@ paths:
                 - organization
                 - abilities
         '404':
-          description: invalid, expired or used token
+          description: invalid, expired, revoked or used token
           content:
             application/json:
               schema:
@@ -458,12 +475,15 @@ paths:
             schema:
               type: object
               properties:
+                token:
+                  type: string
                 password:
                   type: string
                   minLength: 8
                 password_confirmation:
                   type: string
               required:
+              - token
               - password
               - password_confirmation
   "/api/v1/passwords":
@@ -491,19 +511,13 @@ paths:
                   type: string
               required:
               - email
-  "/api/v1/passwords/{token}":
-    parameters:
-    - name: token
-      in: path
-      schema:
-        type: string
-      required: true
     put:
       summary: Set a new password with an emailed token
       tags:
       - Account access
       security: []
-      description: Signs the user out everywhere. Does not sign them in.
+      description: Signs the user out everywhere. Does not sign them in. Rate limited
+        per IP.
       parameters: []
       responses:
         '204':
@@ -526,12 +540,15 @@ paths:
             schema:
               type: object
               properties:
+                token:
+                  type: string
                 password:
                   type: string
                   minLength: 8
                 password_confirmation:
                   type: string
               required:
+              - token
               - password
               - password_confirmation
   "/api/v1/directory/users":
@@ -541,7 +558,7 @@ paths:
       - Directory
       description: Staff only, within their organization, ordered by name. Agents
         receive id, name, email, role, avatar_color, active and handle; leads and
-        admins also title. Paginated.
+        admins also title and invitation_pending. Paginated.
       parameters:
       - name: q
         in: query
@@ -619,6 +636,9 @@ paths:
                         title:
                           type: string
                           nullable: true
+                          description: Leads and admins only
+                        invitation_pending:
+                          type: boolean
                           description: Leads and admins only
                       required:
                       - id

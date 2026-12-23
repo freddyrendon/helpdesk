@@ -30,6 +30,8 @@ module Api
         end
         return render json: { errors: [ error ] }, status: :unprocessable_content if error
 
+        # Revokes the links already sent.
+        @user.touch(:invited_at)
         send_invitation
         render :show
       end

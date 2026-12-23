@@ -14,10 +14,10 @@ class User < ApplicationRecord
   enum :role, ROLES.index_by(&:itself), default: "customer", validate: true
 
   normalizes :email, with: ->(email) { email.strip.downcase }
-  # Dies once a password is set (the salt changes), or if the address it was
-  # mailed to is corrected.
+  # Dies once a password is set (the salt changes), if the address it was
+  # mailed to is corrected, or when a newer invitation is sent (invited_at).
   generates_token_for :invitation, expires_in: 7.days do
-    [ password_salt&.last(10), email ]
+    [ password_salt&.last(10), email, invited_at ]
   end
 
   # Emails are unique app-wide; inside a demo sandbox they carry its suffix, so

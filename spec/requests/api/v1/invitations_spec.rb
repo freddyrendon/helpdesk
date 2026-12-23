@@ -19,8 +19,13 @@ RSpec.describe "Invitations", type: :request do
     ActionMailer::Base.deliveries.last.text_part.decoded[%r{http://example\.com/accept-invite\?token=(\S+)}, 1]
   end
 
+  def lookup(token)
+    post "/api/v1/invitations/lookup", params: { token: token }, as: :json
+  end
+
   def accept(token, password: "new-password-1", confirmation: password)
-    post "/api/v1/invitations/#{token}", params: { password: password, password_confirmation: confirmation }, as: :json
+    post "/api/v1/invitations/accept",
+         params: { token: token, password: password, password_confirmation: confirmation }, as: :json
   end
 
   def expect_not_found
@@ -35,7 +40,8 @@ RSpec.describe "Invitations", type: :request do
       expect(user).to have_attributes(organization: organization, role: "agent", invitation_accepted_at: nil)
       expect(user.invited_at).to be_present
       expect(json["user"].keys).to contain_exactly("id", "name", "email", "role", "active", "avatar_color",
-                                                   "title", "handle")
+                                                   "title", "handle", "invitation_pending")
+      expect(json.dig("user", "invitation_pending")).to be(true)
       expect(ActionMailer::Base.deliveries.size).to eq(1)
       mail = ActionMailer::Base.deliveries.last
       expect(mail.to).to eq([ "sam@example.com" ])
@@ -54,6 +60,7 @@ RSpec.describe "Invitations", type: :request do
       user = invite(invite_params.merge(password: "password123"))
 
       expect(user.invited_at).to be_nil
+      expect(json.dig("user", "invitation_pending")).to be(false)
       expect(ActionMailer::Base.deliveries).to be_empty
       expect(user.authenticate("password123")).to be_truthy
     end
@@ -119,6 +126,23 @@ RSpec.describe "Invitations", type: :request do
       expect(User.find_by_token_for(:invitation, mailed_token)).to eq(user)
     end
 
+    it "revokes the earlier link" do
+      original = User.find(user.id).generate_token_for(:invitation)
+      travel 1.minute
+
+      resend
+      latest = mailed_token
+      reset!
+
+      lookup(original)
+      expect_not_found
+      accept(original)
+      expect_not_found
+      lookup(latest)
+      expect(response).to have_http_status(:ok)
+      expect(user.reload.invited_at).to be_within(1.second).of(Time.current)
+    end
+
     it "returns 422 once accepted" do
       user.update!(password: "new-password-1")
 
@@ -167,7 +191,7 @@ RSpec.describe "Invitations", type: :request do
     before { reset! }
 
     it "describes the invitation without a session" do
-      get "/api/v1/invitations/#{token}"
+      lookup(token)
 
       expect(response).to have_http_status(:ok)
       expect(json).to eq("invitation" => {
@@ -190,13 +214,69 @@ RSpec.describe "Invitations", type: :request do
       sign_in_as(user, password: "new-password-1")
     end
 
+    it "ends the session of whoever was signed in on this browser" do
+      other = create(:user, :agent, organization: organization)
+      sign_in_as(other)
+
+      accept(token)
+
+      expect(response).to have_http_status(:ok)
+      expect(other.sessions.count).to eq(0)
+      get "/api/v1/me"
+      expect(json.dig("user", "id")).to eq(user.id)
+    end
+
+    it "loses to a password set between the lookup and the lock" do
+      allow_any_instance_of(User).to receive(:with_lock).and_wrap_original do |original, *args, &block|
+        User.find(original.receiver.id).update!(password: "winner-password-1")
+        original.call(*args, &block)
+      end
+
+      accept(token)
+
+      expect_not_found
+      expect(user.reload.authenticate("winner-password-1")).to be_truthy
+      expect(user.sessions).to be_empty
+    end
+
+    it "does not take a password reset token" do
+      reset_token = user.password_reset_token
+
+      lookup(reset_token)
+      expect_not_found
+      accept(reset_token)
+      expect_not_found
+    end
+
+    it "is not a password reset token" do
+      put "/api/v1/passwords",
+          params: { token: token, password: "new-password-1", password_confirmation: "new-password-1" }, as: :json
+
+      expect_not_found
+      expect(user.reload.invitation_accepted_at).to be_nil
+    end
+
+    it "keeps the token out of the URL and filters it from logged parameters" do
+      lookup(token)
+
+      expect(request.filtered_path).to eq("/api/v1/invitations/lookup")
+      expect(request.filtered_parameters["token"]).to eq("[FILTERED]")
+    end
+
+    it "returns 404 for a missing or malformed token" do
+      [ nil, [ token ], { "a" => "b" } ].each do |bad|
+        lookup(bad)
+        expect_not_found
+      end
+    end
+
     it "works only once" do
       accept(token)
       reset!
 
       accept(token, password: "another-password")
       expect_not_found
-      get "/api/v1/invitations/#{token}"
+      lookup(token)
       expect_not_found
       expect(user.reload.authenticate("new-password-1")).to be_truthy
     end
@@ -221,18 +301,18 @@ RSpec.describe "Invitations", type: :request do
 
     it "expires after 7 days" do
       travel 7.days - 1.minute
-      get "/api/v1/invitations/#{token}"
+      lookup(token)
       expect(response).to have_http_status(:ok)
 
       travel 2.minutes
-      get "/api/v1/invitations/#{token}"
+      lookup(token)
       expect_not_found
       accept(token)
       expect_not_found
     end
 
     it "returns 404 for an invalid token" do
-      get "/api/v1/invitations/nonsense"
+      lookup("nonsense")
       expect_not_found
       accept("nonsense")
       expect_not_found
@@ -249,7 +329,7 @@ RSpec.describe "Invitations", type: :request do
     it "refuses a deactivated user" do
       user.update!(active: false)
 
-      get "/api/v1/invitations/#{token}"
+      lookup(token)
       expect_not_found
       accept(token)
       expect_not_found
@@ -258,7 +338,7 @@ RSpec.describe "Invitations", type: :request do
     it "never lets a template user accept" do
       organization.update!(template: true)
 
-      get "/api/v1/invitations/#{token}"
+      lookup(token)
       expect_not_found
       accept(token)
       expect_not_found
@@ -268,7 +348,7 @@ RSpec.describe "Invitations", type: :request do
     it "is rate limited" do
       allow(Api::V1::InvitationsController.cache_store).to receive(:increment).and_return(11)
 
-      get "/api/v1/invitations/#{token}"
+      lookup(token)
       expect(response).to have_http_status(:too_many_requests)
       accept(token)
       expect(response).to have_http_status(:too_many_requests)

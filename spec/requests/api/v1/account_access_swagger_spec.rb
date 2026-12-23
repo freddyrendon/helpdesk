@@ -9,7 +9,8 @@ RSpec.describe "Account access API", type: :request do
              properties: { id: { type: :integer }, name: { type: :string }, email: { type: :string },
                            role: { type: :string, enum: User::ROLES }, active: { type: :boolean },
                            avatar_color: { type: :string, nullable: true }, title: { type: :string, nullable: true },
-                           handle: { type: :string } },
+                           handle: { type: :string },
+                           invitation_pending: { type: :boolean, description: "Sent to leads and admins only" } },
              required: %w[id name email role active avatar_color title handle] }
   user_schema = { type: :object, properties: { user: person }, required: %w[user] }
   new_password = { type: :object,
@@ -86,14 +87,20 @@ RSpec.describe "Account access API", type: :request do
     end
   end
 
-  path "/api/v1/invitations/{token}" do
-    parameter name: :token, in: :path, schema: { type: :string }
-    let(:token) { invitee.generate_token_for(:invitation) }
+  token_property = { token: { type: :string } }
+  token_body = { type: :object, properties: token_property, required: %w[token] }
+  token_password = { type: :object, properties: token_property.merge(new_password[:properties]),
+                     required: %w[token password password_confirmation] }
 
-    get "Look up an invitation" do
+  path "/api/v1/invitations/lookup" do
+    post "Look up an invitation" do
       tags "Account access"
       security []
+      description "A POST so the token stays out of request logs. Rate limited per IP."
+      consumes "application/json"
       produces "application/json"
+      parameter name: :body, in: :body, schema: token_body
+      let(:body) { { token: invitee.generate_token_for(:invitation) } }
 
       response "200", "the invitation" do
         schema type: :object,
@@ -109,21 +116,25 @@ RSpec.describe "Account access API", type: :request do
         run_test!
       end
 
-      response "404", "invalid, expired or used token" do
-        let(:token) { "nonsense" }
+      response "404", "invalid, expired, revoked or used token" do
+        let(:body) { { token: "nonsense" } }
         schema "$ref" => "#/components/schemas/error"
         run_test!
       end
     end
+  end
 
+  path "/api/v1/invitations/accept" do
     post "Accept an invitation: set the password and sign in" do
       tags "Account access"
       security []
       description "Responds like POST /api/v1/session and sets the session cookie. Rate limited per IP."
       consumes "application/json"
       produces "application/json"
-      parameter name: :body, in: :body, schema: new_password
-      let(:body) { { password: "new-password-1", password_confirmation: "new-password-1" } }
+      parameter name: :body, in: :body, schema: token_password
+      let(:token) { invitee.generate_token_for(:invitation) }
+      let(:password) { "new-password-1" }
+      let(:body) { { token: token, password: password, password_confirmation: password } }
 
       response "200", "signed in" do
         schema type: :object,
@@ -132,14 +143,14 @@ RSpec.describe "Account access API", type: :request do
         run_test!
       end
 
-      response "404", "invalid, expired or used token" do
+      response "404", "invalid, expired, revoked or used token" do
         let(:token) { "nonsense" }
         schema "$ref" => "#/components/schemas/error"
         run_test!
       end
 
       response "422", "password rejected" do
-        let(:body) { { password: "short", password_confirmation: "short" } }
+        let(:password) { "short" }
         schema "$ref" => "#/components/schemas/errors"
         run_test!
       end
@@ -164,20 +175,17 @@ RSpec.describe "Account access API", type: :request do
         run_test!
       end
     end
-  end
-
-  path "/api/v1/passwords/{token}" do
-    parameter name: :token, in: :path, schema: { type: :string }
 
     put "Set a new password with an emailed token" do
       tags "Account access"
       security []
-      description "Signs the user out everywhere. Does not sign them in."
+      description "Signs the user out everywhere. Does not sign them in. Rate limited per IP."
       consumes "application/json"
       produces "application/json"
-      parameter name: :body, in: :body, schema: new_password
+      parameter name: :body, in: :body, schema: token_password
       let(:token) { create(:user, organization: organization).password_reset_token }
-      let(:body) { { password: "new-password-1", password_confirmation: "new-password-1" } }
+      let(:password) { "new-password-1" }
+      let(:body) { { token: token, password: password, password_confirmation: password } }
 
       response "204", "password changed" do
         run_test!
@@ -190,7 +198,7 @@ RSpec.describe "Account access API", type: :request do
       end
 
       response "422", "password rejected" do
-        let(:body) { { password: "short", password_confirmation: "short" } }
+        let(:password) { "short" }
         schema "$ref" => "#/components/schemas/errors"
         run_test!
       end

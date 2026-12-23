@@ -8,8 +8,10 @@ class OutboundEmailPolicy < ApplicationPolicy
       return scope.none unless user.lead_or_admin?
       return organization_scope if user.admin?
 
+      account_emails = AccountMailer.action_methods.map { |action| "account_mailer##{action}" }
+      # NOT IN alone would also drop rows without an action.
       organization_scope.where(mailer_action: nil)
-                        .or(organization_scope.where.not("mailer_action LIKE 'account_mailer#%'"))
+                        .or(organization_scope.where.not(mailer_action: account_emails))
     end
   end
 end

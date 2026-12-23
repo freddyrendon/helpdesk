@@ -46,11 +46,11 @@ Rails.application.routes.draw do
         patch :deactivate, on: :member
         post :resend_invite, on: :member
       end
-      # Unauthenticated: the emailed token is the credential.
-      get "invitations/:token", to: "invitations#show"
-      post "invitations/:token", to: "invitations#update"
+      # Unauthenticated: the emailed token, sent in the body, is the credential.
+      post "invitations/lookup", to: "invitations#lookup"
+      post "invitations/accept", to: "invitations#accept"
       post "passwords", to: "passwords#create"
-      put "passwords/:token", to: "passwords#update"
+      put "passwords", to: "passwords#update"
       namespace :directory do
         resources :users, only: :index
       end
