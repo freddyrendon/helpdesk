@@ -54,5 +54,7 @@ module Authentication
       Current.session.destroy
       cookies.delete(:session_id)
       reset_session
+      # The tab's socket was opened with this session's cookie.
+      Current.user.disconnect_cable
     end
 end

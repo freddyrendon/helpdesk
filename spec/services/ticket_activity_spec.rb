@@ -12,6 +12,11 @@ RSpec.describe TicketActivity do
   let(:public_stream) { "ticket:#{ticket.id}:public" }
   let(:org_stream) { "org:#{organization.id}" }
 
+  let(:customer_ticket_keys) do
+    %w[number subject status priority channel category requester assignee created_at updated_at
+       last_activity_at csat_score message_count description csat_comment]
+  end
+
   def updater(actor = agent)
     TicketUpdater.new(ticket, actor: actor)
   end
@@ -37,9 +42,26 @@ RSpec.describe TicketActivity do
         expect(payload["messages"].sole).to include("body" => "We are on it")
         expect(payload["messages"].sole).not_to have_key("ai_generated")
         expect(payload).not_to have_key("events")
-        expect(payload["ticket"]).not_to include("tags", "team", "sla", "first_responded_at")
+        expect(payload["ticket"].keys).to match_array(customer_ticket_keys)
       }
       .and have_broadcasted_to(staff_stream).exactly(:once)
+  end
+
+  it "sends only the public message of a change mixing a reply and an internal note" do
+    ticket
+
+    expect {
+      Ticket.transaction do
+        updater.add_message(body: "Escalating to billing", internal: true)
+        updater.add_message(body: "We have escalated this")
+      end
+    }.to have_broadcasted_to(public_stream).exactly(:once).with { |payload|
+      expect(payload["messages"].pluck("body")).to eq([ "We have escalated this" ])
+      expect(payload.to_json).not_to include("Escalating to billing")
+    }.and have_broadcasted_to(staff_stream).exactly(:once).with { |payload|
+      expect(payload["messages"].pluck("body")).to eq([ "Escalating to billing", "We have escalated this" ])
+      expect(payload["events"].pluck("action")).to eq(%w[noted commented])
+    }
   end
 
   it "keeps tag and team changes off the customer stream" do

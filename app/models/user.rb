@@ -17,6 +17,8 @@ class User < ApplicationRecord
 
   before_create { self.avatar_color ||= AVATAR_COLORS.sample }
   after_update :end_sessions, if: -> { saved_change_to_active? && !active? }
+  # Open sockets were authorized for the old role or a session that is gone.
+  after_commit :disconnect_cable, on: :update, if: -> { saved_change_to_active? || saved_change_to_role? }
   # Requester name and email are part of their tickets' search documents.
   after_update -> { Ticket.refresh_search_vectors(Ticket.where(requester_id: id).ids) },
                if: -> { saved_change_to_name? || saved_change_to_email? }
@@ -45,6 +47,12 @@ class User < ApplicationRecord
       bulk_assign_any: lead_or_admin?,
       manage_shared_views: lead_or_admin?
     }
+  end
+
+  # Closes this user's ActionCable connections. Clients reconnect, and the
+  # connection and channels authorize again with the current session and role.
+  def disconnect_cable
+    ActionCable.server.remote_connections.where(current_user: self).disconnect
   end
 
   private
