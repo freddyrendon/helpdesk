@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000016) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000017) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -292,7 +292,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000016) do
     t.tsvector "public_search_vector", default: "", null: false
     t.index ["assignee_id"], name: "index_tickets_on_assignee_id"
     t.index ["category_id"], name: "index_tickets_on_category_id"
+    t.index ["organization_id", "created_at"], name: "index_tickets_on_organization_id_and_created_at"
     t.index ["organization_id", "number"], name: "index_tickets_on_organization_id_and_number", unique: true
+    t.index ["organization_id", "solved_at"], name: "index_tickets_on_organization_id_and_solved_at"
     t.index ["organization_id", "status"], name: "index_tickets_on_organization_id_and_status"
     t.index ["organization_id", "updated_at"], name: "index_tickets_on_organization_id_and_updated_at"
     t.index ["public_search_vector"], name: "index_tickets_on_public_search_vector", using: :gin

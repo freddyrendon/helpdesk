@@ -2,6 +2,8 @@ class Organization < ApplicationRecord
   # The database cascades these too, so bulk deletes (sandbox purge) stay consistent.
   # Tickets go before users: they reference their requesters.
   has_many :tickets, dependent: :delete_all
+  # Read-only (the audit log); events are deleted with their tickets.
+  has_many :ticket_events, through: :tickets, source: :events
   has_many :teams, dependent: :delete_all
   has_many :saved_views, dependent: :delete_all
   has_many :canned_responses, dependent: :delete_all

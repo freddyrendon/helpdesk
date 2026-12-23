@@ -56,6 +56,8 @@ Rails.application.routes.draw do
         post :read, on: :collection
       end
       resources :outbound_emails, only: :index
+      resources :audit_events, only: :index
+      resource :analytics, controller: "analytics", only: :show
     end
   end
 end

@@ -77,6 +77,14 @@ class SlaCalculator
       relation.where(condition, now: now, soon: DUE_SOON.to_i, fraction: DUE_SOON_FRACTION)
     end
 
+    # [met, breached] counts for a relation, by #state's rules, in one query.
+    def outcome_counts(relation, now = Time.current)
+      met, breached = [ "NOT #{BREACHED_SQL} AND #{MET_SQL}", BREACHED_SQL ].map do |condition|
+        Arel.sql("COUNT(*) FILTER (WHERE #{relation.klass.sanitize_sql([ condition, { now: now } ])})")
+      end
+      relation.pick(met, breached)
+    end
+
     private
       def due_at(ticket, start, minutes)
         add_business_minutes(ticket.organization, start, minutes)
@@ -109,6 +117,12 @@ class SlaCalculator
   BREACHED_SQL = <<~SQL.squish.freeze
     (COALESCE(tickets.first_response_due_at < COALESCE(#{FIRST_RESPONSE_DONE}, CAST(:now AS timestamp)), false)
      OR COALESCE(tickets.resolution_due_at < COALESCE(tickets.solved_at, CAST(:now AS timestamp)), false))
+  SQL
+  # With BREACHED_SQL false: the ticket has targets and each one is done.
+  MET_SQL = <<~SQL.squish.freeze
+    (num_nonnulls(tickets.first_response_due_at, tickets.resolution_due_at) > 0
+     AND (tickets.first_response_due_at IS NULL OR #{FIRST_RESPONSE_DONE} IS NOT NULL)
+     AND (tickets.resolution_due_at IS NULL OR tickets.solved_at IS NOT NULL))
   SQL
   # Mirrors due_soon?: seconds left < GREATEST(60 minutes, a quarter of the window).
   DUE_SOON_SQL = <<~SQL.squish.freeze

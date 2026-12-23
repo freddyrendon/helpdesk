@@ -239,6 +239,8 @@ RSpec.describe SlaCalculator do
         names = expected.select { |_name, state| states.include?(state) }.keys
         expect(organization.tickets.with_sla_state(filter, now)).to match_array(tickets.values_at(*names)), filter
       end
+      expect(described_class.outcome_counts(organization.tickets, now))
+        .to eq([ expected.values.count("met"), expected.values.count("breached") ])
     end
   end
 end
