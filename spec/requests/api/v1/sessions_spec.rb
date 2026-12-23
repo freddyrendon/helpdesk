@@ -84,6 +84,24 @@ RSpec.describe "Sessions", type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
+    it "closes the sockets of the user whose session it replaces" do
+      sign_in
+      other = create(:user, :agent, organization: user.organization, email: "other@example.com")
+
+      expect { sign_in(email: other.email) }.to have_broadcasted_to("action_cable/#{user.to_gid_param}")
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "still signs in when closing the old sockets fails" do
+      sign_in
+      allow_any_instance_of(User).to receive(:disconnect_cable).and_raise(RuntimeError, "cable down")
+
+      sign_in
+
+      expect(response).to have_http_status(:ok)
+      expect(user.sessions.count).to eq(1)
+    end
+
     it "does the same when the visitor registers a new account" do
       sign_in
 
@@ -258,6 +276,7 @@ RSpec.describe "Sessions", type: :request do
 
   describe "GET /api/v1/config" do
     it "reports demo mode and whether AI is available, without signing in" do
+      create(:organization, template: true)
       stub_const("ENV", ENV.to_h.except("ANTHROPIC_API_KEY"))
       get "/api/v1/config"
       expect(json).to eq("ai_enabled" => false, "demo_enabled" => true)
@@ -291,7 +310,7 @@ RSpec.describe "Sessions", type: :request do
                                       "role" => "lead", "active" => true, "title" => nil)
       expect(json["user"]).to include("avatar_color")
       expect(json["user"]).not_to include("password_digest")
-      expect(json["organization"].keys).to contain_exactly("id", "name", "slug", "brand_color", "time_zone")
+      expect(json["organization"].keys).to contain_exactly("id", "name", "slug", "brand_color", "time_zone", "sandbox")
       expect(json["abilities"]).to eq(abilities(manage_settings: false, others: true))
     end
 

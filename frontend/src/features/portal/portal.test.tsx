@@ -8,7 +8,13 @@ import { article, articleSummary, portalMessage, portalTicket } from '@/test/por
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
-vi.mock('@/lib/cable', () => ({ resetCable: vi.fn(), cable: { subscribe: vi.fn(() => () => {}) } }))
+vi.mock('@/lib/cable', () => ({
+  resetCable: vi.fn(),
+  cable: {
+    subscribe: vi.fn(() => () => {}),
+    join: vi.fn(() => ({ perform: vi.fn(), unsubscribe: vi.fn() })),
+  },
+}))
 
 const ORG = '/o/acme-cloud'
 const API = '*/api/v1/portal/acme-cloud'

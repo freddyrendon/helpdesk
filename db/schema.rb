@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000017) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000020) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -316,7 +316,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000017) do
     t.string "title"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "demo_persona"
+    t.datetime "invited_at"
+    t.datetime "invitation_accepted_at"
     t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["organization_id", "demo_persona"], name: "index_users_on_organization_id_and_demo_persona", unique: true, where: "(demo_persona IS NOT NULL)"
     t.index ["organization_id"], name: "index_users_on_organization_id"
   end
 

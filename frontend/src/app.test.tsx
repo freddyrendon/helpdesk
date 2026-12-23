@@ -11,7 +11,13 @@ import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 import { routes } from './router'
 
-vi.mock('@/lib/cable', () => ({ resetCable: vi.fn(), cable: { subscribe: vi.fn() } }))
+vi.mock('@/lib/cable', () => ({
+  resetCable: vi.fn(),
+  cable: {
+    subscribe: vi.fn(() => () => {}),
+    join: vi.fn(() => ({ perform: vi.fn(), unsubscribe: vi.fn() })),
+  },
+}))
 
 const signedInAs = (role: Role, options?: { sandbox?: boolean }) =>
   server.use(http.get('*/api/v1/me', () => HttpResponse.json(meFor(role, options))))
@@ -124,6 +130,10 @@ describe('session', () => {
     server.use(
       http.delete('*/api/v1/session', () => {
         signedOut = true
+        // As the server would: a guard still mounted may ask again.
+        server.use(
+          http.get('*/api/v1/me', () => HttpResponse.json({ error: 'unauthenticated' }, { status: 401 })),
+        )
         return new HttpResponse(null, { status: 204 })
       }),
     )
@@ -271,7 +281,7 @@ describe('command palette', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open command palette' }))
     await userEvent.click(screen.getByRole('option', { name: /Go to dashboard/ }))
 
-    expect(router.state.location.pathname).toBe('/app/dashboard')
+    expect(router.state.location.pathname).toBe('/app/analytics')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

@@ -6,6 +6,7 @@ import { RoleSwitcher } from '@/components/RoleSwitcher'
 import { RootLayout } from '@/components/RootLayout'
 import { RouteErrorPage } from '@/components/RouteErrorPage'
 import { adminRoutes } from '@/features/admin/adminRoutes'
+import { AnalyticsRoute } from '@/features/analytics/AnalyticsRoute'
 import { RequireStaff } from '@/features/auth/guards'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { passwordRoutes } from '@/features/auth/passwordRoutes'
@@ -13,6 +14,9 @@ import { SignupPage } from '@/features/auth/SignupPage'
 import { DemoPage } from '@/features/demo/DemoPage'
 import { kbAdminRoutes } from '@/features/kb/adminRoutes'
 import { portalRoutes } from '@/features/portal/routes'
+import { NotificationsRoute } from '@/features/notifications/NotificationsRoute'
+import { TicketRoute } from '@/features/ticket-detail/TicketRoute'
+import { QueueRoute } from '@/features/tickets/QueueRoute'
 
 export const routes: RouteObject[] = [
   {
@@ -33,12 +37,13 @@ export const routes: RouteObject[] = [
         ),
         children: [
           { index: true, element: <Navigate to="tickets" replace /> },
-          { path: 'tickets', element: <Placeholder title="Tickets" /> },
-          { path: 'tickets/:number', element: <Placeholder title="Ticket #:number" /> },
-          { path: 'dashboard', element: <Placeholder title="Dashboard" /> },
+          { path: 'tickets', element: <QueueRoute /> },
+          { path: 'tickets/:number', element: <TicketRoute /> },
+          { path: 'analytics', element: <AnalyticsRoute /> },
+          { path: 'dashboard', element: <Navigate to="/app/analytics" replace /> },
           ...kbAdminRoutes,
           ...adminRoutes,
-          { path: 'notifications', element: <Placeholder title="Notifications" /> },
+          { path: 'notifications', element: <NotificationsRoute /> },
         ],
       },
       { path: '/o/:slug', element: <PortalShell />, children: portalRoutes },

@@ -1,7 +1,7 @@
 import { Paperclip, X } from 'lucide-react'
 import { useId } from 'react'
 import { Button } from '@/components/ui/button'
-import { fileError, formatSize } from './files'
+import { fileError, formatSize } from '@/lib/files'
 
 export function FilePicker({
   files,

@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { adminHandlers } from '@/test/admin'
+// The route is lazy; loading its chunk here keeps a slow first import out of `findBy`'s timeout.
+import '@/features/analytics/DashboardPage'
 import { meFor } from '@/test/fixtures'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
@@ -23,8 +25,8 @@ describe('router', () => {
     ['/signup', 'Sign up'],
     ['/demo', 'Every side of a support desk, one click away'],
     ['/app/tickets', 'Tickets'],
-    ['/app/tickets/1001', 'Ticket #1001'],
-    ['/app/dashboard', 'Dashboard'],
+    ['/app/tickets/1001', '#1001Ticket subject 1001'],
+    ['/app/analytics', 'Dashboard'],
     ['/app/kb', 'Knowledge base'],
     ['/app/kb/3', 'Edit article'],
     ['/app/admin/users', 'Users'],
@@ -46,6 +48,7 @@ describe('router', () => {
     ['/', '/demo'],
     ['/app', '/app/tickets'],
     ['/app/admin', '/app/admin/organization'],
+    ['/app/dashboard', '/app/analytics'],
   ])('redirects %s to %s', async (from, to) => {
     const router = renderAt(from)
 
@@ -59,7 +62,7 @@ describe('router', () => {
     for (const name of ['Tickets', 'Dashboard', 'Knowledge base', 'Admin']) {
       expect(nav).toContainElement(screen.getByRole('link', { name }))
     }
-    expect(screen.getByRole('link', { name: 'Notifications' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument()
   })
 
   it('brands the portal shell with the organization from the URL', () => {

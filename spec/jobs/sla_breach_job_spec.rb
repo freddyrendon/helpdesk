@@ -45,6 +45,18 @@ RSpec.describe SlaBreachJob do
     expect(TicketEvent.where(action: "sla_breached")).to be_empty
   end
 
+  it "skips the demo template, whose breaches are cloned as data, but checks sandboxes" do
+    template = create(:organization, template: true)
+    sandbox = create(:organization, sandbox: true)
+    late = { first_response_due_at: 10.minutes.ago }
+    create(:ticket, organization: template, **late)
+    in_sandbox = create(:ticket, organization: sandbox, **late)
+
+    described_class.perform_now
+
+    expect(TicketEvent.where(action: "sla_breached").pluck(:ticket_id)).to eq([ in_sandbox.id ])
+  end
+
   it "is scheduled every five minutes" do
     recurring = YAML.load_file(Rails.root.join("config/recurring.yml"), aliases: true)
 

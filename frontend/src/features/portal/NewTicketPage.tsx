@@ -12,7 +12,7 @@ import { errorText } from '@/features/auth/session'
 import { ArticleSuggestions } from '@/features/kb/ArticleSuggestions'
 import { CUSTOMER_PRIORITIES, useCategories, useCreateTicket } from './api'
 import { FilePicker } from './FilePicker'
-import { fileError } from './files'
+import { fileError } from '@/lib/files'
 import { Page } from './states'
 
 const schema = z.object({

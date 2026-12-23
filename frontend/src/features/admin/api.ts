@@ -3,7 +3,15 @@ import { ensureConfig } from '@/features/auth/session'
 import { useMe } from '@/features/auth/useMe'
 import { api, type ApiInit } from '@/lib/api'
 import { keys } from '@/lib/keys'
-import type { Organization, Role, User } from '@/lib/types'
+import type {
+  CannedResponse,
+  Category,
+  Organization,
+  Role,
+  Tag,
+  Team,
+  User,
+} from '@/lib/types'
 
 export const ROLES: Role[] = ['customer', 'agent', 'lead', 'admin']
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const
@@ -33,6 +41,8 @@ export type BusinessHours = Record<Weekday, [string, string] | null>
 
 export type OrganizationSettings = Organization & { business_hours: BusinessHours }
 
+export type { CannedResponse, Category, Tag, Team }
+
 /** A user as the settings screens receive them. */
 export type AdminUser = User & {
   handle: string
@@ -40,38 +50,11 @@ export type AdminUser = User & {
   invitation_pending?: boolean
 }
 
-export interface Team {
-  id: number
-  name: string
-  description: string | null
-  members: { id: number; name: string; avatar_color: string | null }[]
-}
-
 export interface SlaPolicy {
   id: number
   priority: Priority
   first_response_minutes: number
   resolution_minutes: number
-}
-
-export interface Category {
-  id: number
-  name: string
-  color: string
-  position: number
-}
-
-export interface Tag {
-  id: number
-  name: string
-}
-
-export interface CannedResponse {
-  id: number
-  title: string
-  body: string
-  shared: boolean
-  user_id: number | null
 }
 
 export type Trigger = 'ticket_created' | 'ticket_updated'

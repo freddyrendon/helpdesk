@@ -6,6 +6,16 @@ export const keys = {
   allTickets: () => ['tickets'] as const,
   tickets: (filters: object = {}) => ['tickets', 'list', filters] as const,
   ticket: (number: number) => ['tickets', 'detail', number] as const,
+  /** Under `ticket(number)`, so invalidating that refreshes these too. */
+  ticketMessages: (number: number) => ['tickets', 'detail', number, 'messages'] as const,
+  ticketEvents: (number: number) => ['tickets', 'detail', number, 'events'] as const,
+  /** Prefix of every list page. */
+  ticketLists: () => ['tickets', 'list'] as const,
+  ticketCounts: () => ['tickets', 'count'] as const,
+  ticketCount: (filters: object) => ['tickets', 'count', filters] as const,
+  savedViews: () => ['saved_views'] as const,
+  notifications: () => ['notifications'] as const,
+  analytics: (params: object) => ['analytics', params] as const,
   /** Prefix of an organization's portal and help center queries. */
   portal: (slug: string) => ['portal', slug] as const,
   /** Prefix of the staff knowledge base queries. */

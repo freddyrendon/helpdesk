@@ -7,7 +7,13 @@ import { gate } from '@/test/gate'
 import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 
-vi.mock('@/lib/cable', () => ({ resetCable: vi.fn(), cable: { subscribe: vi.fn(() => () => {}) } }))
+vi.mock('@/lib/cable', () => ({
+  resetCable: vi.fn(),
+  cable: {
+    subscribe: vi.fn(() => () => {}),
+    join: vi.fn(() => ({ perform: vi.fn(), unsubscribe: vi.fn() })),
+  },
+}))
 
 const INVITE = { name: 'Jo Park', email: 'jo@acme.test', organization: { name: 'Acme Cloud', slug: 'acme-cloud' } }
 const INVALID = 'This link is invalid or has expired'

@@ -1,0 +1,171 @@
+# Help center content for the demo template (Demo::TemplateBuilder).
+categories:
+  - name: Getting Started
+    icon: rocket
+    description: Set up your workspace and invite your team.
+    articles:
+      - title: Setting up your Acme Cloud workspace
+        body: |
+          Welcome to Acme Cloud! This guide walks you through the first ten minutes.
+
+          ## 1. Invite your team
+          Go to **Settings → Members** and click **Invite**. Each person gets an email with a link that expires in 7 days.
+
+          ## 2. Connect your domain
+          Under **Settings → Domains**, add your company domain so new teammates who sign up with it join your workspace automatically.
+
+          ## 3. Create your first project
+          Projects keep work separated by customer or product. Click **New project**, choose a template, and you're ready to go.
+
+          > Tip: press `?` anywhere in the app to see every keyboard shortcut.
+      - title: Inviting teammates and assigning roles
+        body: |
+          Acme Cloud has three roles:
+
+          | Role | Can do |
+          | --- | --- |
+          | Member | Use projects they're added to |
+          | Manager | Create projects, invite members |
+          | Owner | Everything, including billing and security |
+
+          To change someone's role, open **Settings → Members**, click their name and pick a new role. Changes apply immediately.
+      - title: Keyboard shortcuts
+        body: |
+          Work faster with these shortcuts:
+
+          - `⌘K` / `Ctrl+K`: open the command palette
+          - `g` then `d`: go to the dashboard
+          - `c`: create a new item
+          - `/`: search
+          - `?`: show all shortcuts
+      - title: Importing data from a CSV file
+        body: |
+          You can import up to 50,000 rows at a time.
+
+          1. Go to **Settings → Import**.
+          2. Download the CSV template and fill it in. Keep the header row exactly as it is.
+          3. Upload the file. We validate every row and show any errors before anything is imported.
+
+          Imports run in the background; you'll get an email when yours is done.
+      - title: Understanding the dashboard
+        body: |
+          The dashboard shows your workspace at a glance: active projects, usage this month, and recent activity from your team.
+
+          Use the date picker in the top right to compare periods. Every chart can be exported as PNG from its menu.
+
+  - name: Account & Security
+    icon: shield
+    description: Sign-in, single sign-on and two-factor authentication.
+    articles:
+      - title: Resetting your password
+        body: |
+          1. On the sign-in page, click **Forgot password?**
+          2. Enter your work email. We'll send a reset link from `no-reply@acmecloud.example`.
+          3. The link is valid for 60 minutes.
+
+          **Not getting the email?** Check spam and ask your IT team whether mail from new senders is held for review. Allowlisting `no-reply@acmecloud.example` fixes this for good.
+      - title: Setting up two-factor authentication (2FA)
+        body: |
+          We strongly recommend 2FA for every account.
+
+          1. Go to **Profile → Security** and click **Enable two-factor**.
+          2. Scan the QR code with an authenticator app (1Password, Authy, Google Authenticator…).
+          3. Enter the 6-digit code to confirm.
+          4. **Save your backup codes** somewhere safe. They're the only way back in if you lose your phone.
+
+          Workspace owners can require 2FA for everyone under **Settings → Security**.
+      - title: Configuring SAML single sign-on
+        body: |
+          SSO is available on Business and Enterprise plans and works with Okta, Azure AD, Google Workspace and any SAML 2.0 provider.
+
+          ## Setup
+          1. In your identity provider, create a SAML app using our ACS URL and Entity ID from **Settings → Security → SSO**.
+          2. Paste your provider's **metadata URL** into Acme Cloud (recommended), or upload the signing certificate.
+          3. Test with one account before enforcing SSO for everyone.
+
+          ## Certificate rotation
+          If your provider rotates its signing certificate, sign-ins will loop back to the sign-in page until Acme Cloud has the new certificate. Using the metadata URL picks up rotations automatically.
+      - title: Recovering a locked account
+        body: |
+          If you've lost access to your 2FA device and don't have backup codes, contact support from your work email. For your security, an admin of your workspace must approve the reset before we can remove two-factor from your account.
+      - title: Reviewing sign-in activity
+        body: |
+          **Settings → Security → Sign-in log** lists every sign-in for the last 90 days with time, IP address, location and device. Owners can export it as CSV for audits.
+
+  - name: Billing & Plans
+    icon: credit-card
+    description: Invoices, payments, plan changes and refunds.
+    articles:
+      - title: Understanding your invoice
+        body: |
+          Invoices are issued on the same day each month and list:
+
+          - your plan and number of seats,
+          - any usage above your plan's included amount,
+          - credits and discounts,
+          - tax, based on your billing address.
+
+          Download any invoice as PDF from **Settings → Billing → Invoices**.
+      - title: Upgrading or downgrading your plan
+        body: |
+          **Upgrades** take effect immediately; you're charged a prorated amount for the rest of the billing period.
+
+          **Downgrades** take effect at the end of the current billing period. You keep your current plan's features until then, and the lower price starts with the next invoice.
+      - title: Adding a VAT or tax ID to invoices
+        body: |
+          Go to **Settings → Billing → Billing details**, enter your tax ID and registered address, and save. Future invoices will include them. To reissue past invoices with the new details, contact support with the invoice numbers.
+      - title: Refund policy
+        body: |
+          - **Duplicate charges** are always refunded in full.
+          - **Annual plans** can be refunded pro rata within 30 days of purchase.
+          - **Monthly plans** aren't refunded for partial months, but you can cancel any time.
+
+          Refunds go back to the original payment method and take 5–10 business days to appear.
+      - title: Updating your payment method
+        body: |
+          Owners can update the card on file under **Settings → Billing → Payment method**. We support Visa, Mastercard, American Express and, on annual plans, bank transfer.
+      - title: Why was my card declined?
+        body: |
+          Most declines come from the card issuer, not from us. Common reasons: an expired card, a spending limit, or the bank flagging an international charge. Contact your bank, then retry the payment from **Settings → Billing**.
+
+  - name: API & Integrations
+    icon: code
+    description: Build on Acme Cloud with our REST API, SDKs and webhooks.
+    articles:
+      - title: Getting started with the REST API
+        body: |
+          Create an API key under **Settings → API keys**. Send it as a bearer token:
+
+          ```bash
+          curl https://api.acmecloud.example/v2/projects \
+            -H "Authorization: Bearer $ACME_API_KEY"
+          ```
+
+          All responses are JSON. Timestamps are ISO 8601 in UTC.
+      - title: API rate limits
+        body: |
+          | Plan | Requests per minute | Burst (per second) |
+          | --- | --- | --- |
+          | Starter | 120 | 20 |
+          | Growth | 600 | 100 |
+          | Business | 1,200 | 200 |
+
+          Every response includes `X-RateLimit-Remaining`. When you're limited you get `429` with a `Retry-After` header. Our SDKs (v3.2+) retry automatically.
+
+          For imports, use the `/v2/bulk` endpoints: up to 500 records per call.
+      - title: Webhooks
+        body: |
+          Webhooks send a `POST` to your endpoint when something changes.
+
+          - Respond with any `2xx` within **10 seconds**; do slow work in a background job.
+          - Failed deliveries are retried with exponential backoff for 24 hours.
+          - After 50 consecutive failures the endpoint is disabled. Re-enable it and replay missed events (up to 7 days) under **Settings → Webhooks**.
+
+          Verify each payload with the `Acme-Signature` header and your endpoint's signing secret.
+      - title: Troubleshooting 5xx errors
+        body: |
+          A `5xx` response means something went wrong on our side. Please:
+
+          1. Retry with backoff; most 5xx errors are transient.
+          2. Check status.acmecloud.example for incidents.
+          3. If it persists, contact support with the `X-Request-Id` header from the failed response. It lets us find the exact request in our logs.

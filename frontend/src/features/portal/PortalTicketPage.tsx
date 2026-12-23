@@ -10,7 +10,7 @@ import { errorText } from '@/features/auth/session'
 import { useReply, useTicket, type Attachment } from './api'
 import { CsatForm } from './CsatForm'
 import { FilePicker } from './FilePicker'
-import { fileError, formatSize } from './files'
+import { fileError, formatSize } from '@/lib/files'
 import { Loading, LoadError, Page } from './states'
 import { StatusPill } from './StatusPill'
 

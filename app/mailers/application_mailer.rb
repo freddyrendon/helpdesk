@@ -16,7 +16,7 @@ class ApplicationMailer < ActionMailer::Base
     end
 
     # A link into the SPA, on the host mail links use.
-    def app_url(path)
-      ActionDispatch::Http::URL.full_url_for(default_url_options.merge(path: path))
+    def app_url(path, **query)
+      ActionDispatch::Http::URL.full_url_for(default_url_options.merge(path: path, params: query))
     end
 end

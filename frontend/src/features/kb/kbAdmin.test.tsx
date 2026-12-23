@@ -9,7 +9,13 @@ import { renderApp } from '@/test/render'
 import { server } from '@/test/server'
 import type { KbArticle } from './api'
 
-vi.mock('@/lib/cable', () => ({ resetCable: vi.fn(), cable: { subscribe: vi.fn(() => () => {}) } }))
+vi.mock('@/lib/cable', () => ({
+  resetCable: vi.fn(),
+  cable: {
+    subscribe: vi.fn(() => () => {}),
+    join: vi.fn(() => ({ perform: vi.fn(), unsubscribe: vi.fn() })),
+  },
+}))
 
 const API = '*/api/v1/kb_articles'
 

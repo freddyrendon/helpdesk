@@ -31,11 +31,17 @@ gem "pagy"
 # Database-backed Active Storage service (production)
 gem "active_storage_db"
 
+# Claude API, for the optional AI assist endpoints
+gem "anthropic", "~> 2.25"
+
 # OpenAPI docs
 gem "rswag-api"
 gem "rswag-ui"
 # rswag requires ostruct, which leaves Ruby's default gems in 4.0
 gem "ostruct"
+
+# Realistic, seeded demo data (Demo::TemplateBuilder runs in production too)
+gem "faker"
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 gem "image_processing", "~> 1.2"
@@ -56,10 +62,14 @@ group :development, :test do
   # Testing
   gem "rspec-rails"
   gem "factory_bot_rails"
-  gem "faker"
   gem "shoulda-matchers"
   gem "rswag-specs"
 
   # Preview outgoing mail in the browser during development
   gem "letter_opener_web"
+end
+
+group :test do
+  # perform_under for the sandbox clone time budget
+  gem "rspec-benchmark"
 end

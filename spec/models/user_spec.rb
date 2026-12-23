@@ -21,4 +21,28 @@ RSpec.describe User do
   it "gets an avatar colour" do
     expect(create(:user).avatar_color).to match(/\A#\h{6}\z/)
   end
+
+  describe "emails in a demo sandbox" do
+    let(:sandbox) { create(:organization, sandbox: true, slug: "acme-0a1b2c") }
+
+    it "carry the sandbox's suffix, so real addresses stay free" do
+      user = create(:user, organization: sandbox, email: "Real.Person@Example.com")
+
+      expect(user.email).to eq("real.person+sb0a1b2c@example.com")
+      expect(create(:user, email: "real.person@example.com")).to be_persisted
+    end
+
+    it "keep the suffix when changed, without doubling it" do
+      user = create(:user, organization: sandbox, email: "a@example.com")
+      user.update!(email: "b@example.com")
+      expect(user.reload.email).to eq("b+sb0a1b2c@example.com")
+
+      user.update!(email: "c+sb0a1b2c@example.com")
+      expect(user.reload.email).to eq("c+sb0a1b2c@example.com")
+    end
+
+    it "are left alone outside sandboxes" do
+      expect(create(:user, email: "x@example.com").email).to eq("x@example.com")
+    end
+  end
 end

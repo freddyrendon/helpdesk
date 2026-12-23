@@ -9,6 +9,20 @@ RSpec.describe Organization do
     expect(organization.business_hours).to eq(%w[mon tue wed thu fri].index_with { [ "09:00", "17:00" ] })
   end
 
+  it "stores a Rails zone name as the IANA identifier the browser understands" do
+    { "Central Time (US & Canada)" => "America/Chicago", "Hawaii" => "Pacific/Honolulu",
+      "Europe/Berlin" => "Europe/Berlin" }.each do |given, stored|
+      expect(create(:organization, time_zone: given).reload.time_zone).to eq(stored)
+    end
+  end
+
+  it "keeps an unknown zone name for the validation to reject" do
+    organization = build(:organization, time_zone: "Mars/Olympus_Mons")
+
+    expect(organization).not_to be_valid
+    expect(organization.time_zone).to eq("Mars/Olympus_Mons")
+  end
+
   it "builds a unique slug from the name" do
     slugs = Array.new(3) { create(:organization, name: "Acme Corp").slug }
 
