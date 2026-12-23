@@ -48,6 +48,21 @@ describe('cable', () => {
     expect(second.create).toHaveBeenCalledOnce()
   })
 
+  it('joins with a way to call channel actions, and reports each connection', () => {
+    const perform = vi.fn()
+    const create = vi.fn(() => ({ perform, unsubscribe: vi.fn() }))
+    vi.mocked(createConsumer).mockReturnValueOnce({ subscriptions: { create }, disconnect: vi.fn() } as never)
+    const onConnected = vi.fn()
+
+    const connection = cable.join('TicketChannel', { number: 1 }, vi.fn(), { onConnected })
+    const mixin = (create.mock.calls[0] as unknown[])[1] as { connected: () => void }
+    mixin.connected()
+    connection.perform('presence', { state: 'viewing' })
+
+    expect(onConnected).toHaveBeenCalledOnce()
+    expect(perform).toHaveBeenCalledWith('presence', { state: 'viewing' })
+  })
+
   it('reports a reconnection, not the first connection', () => {
     const { create } = fakeConsumer()
     const onReconnect = vi.fn()

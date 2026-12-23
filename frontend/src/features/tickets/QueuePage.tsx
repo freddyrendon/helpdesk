@@ -161,7 +161,7 @@ export default function QueuePage() {
     (event) => {
       // A focused link or button already does its own thing on Enter.
       if (event.target instanceof Element && event.target.closest('a, button, [role]')) return
-      if (cursor) void navigate(`/app/tickets/${cursor}`)
+      if (cursor) void navigate(`/app/tickets/${cursor}`, { state: { fromQueue: true } })
     },
     { enabled },
   )
@@ -348,7 +348,7 @@ export default function QueuePage() {
         onOpenChange={close}
         onCreated={(ticket) => {
           close()
-          void navigate(`/app/tickets/${ticket.number}`)
+          void navigate(`/app/tickets/${ticket.number}`, { state: { fromQueue: true } })
         }}
       />
       <SaveViewDialog

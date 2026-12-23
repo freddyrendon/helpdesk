@@ -73,6 +73,7 @@ export function TicketTable(props: TicketTableProps) {
     <Link
       id={ticketLinkId(ticket.number)}
       to={`/app/tickets/${ticket.number}`}
+      state={{ fromQueue: true }}
       onFocus={() => onCursor(ticket.number)}
       className="rounded-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >

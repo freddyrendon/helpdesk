@@ -1,4 +1,4 @@
-import type { Me, Role, Ticket } from '@/lib/types'
+import type { Me, Message, Role, Ticket, TicketDetail } from '@/lib/types'
 
 export const PERSONA_NAMES: Record<Role, string> = {
   admin: 'Alex Morgan',
@@ -58,6 +58,31 @@ export function ticketFor(number: number, overrides: Partial<Ticket> = {}): Tick
     last_activity_at: '2026-12-21T12:00:00Z',
     csat_score: null,
     message_count: 1,
+    ...overrides,
+  }
+}
+
+export function ticketDetailFor(number: number, overrides: Partial<TicketDetail> = {}): TicketDetail {
+  return {
+    ...ticketFor(number),
+    description: 'It does not work.',
+    csat_comment: null,
+    first_responded_at: null,
+    solved_at: null,
+    closed_at: null,
+    ...overrides,
+  }
+}
+
+export function messageFor(id: number, body: string, overrides: Partial<Message> = {}): Message {
+  return {
+    id,
+    body,
+    internal: false,
+    ai_generated: false,
+    created_at: '2026-12-21T12:00:00Z',
+    author: { id: 3, name: 'Dana Kim', avatar_color: null, staff: true },
+    attachments: [],
     ...overrides,
   }
 }

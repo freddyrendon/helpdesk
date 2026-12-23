@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import type { AppConfig, TicketList } from '@/lib/types'
+import { ticketDetailFor } from './fixtures'
 
 /** Default API handlers shared by every test. Feature tasks add theirs here. */
 export const handlers = [
@@ -10,6 +11,12 @@ export const handlers = [
   http.get('*/api/v1/tickets', () =>
     HttpResponse.json<TicketList>({ tickets: [], meta: { page: 1, pages: 1, count: 0 } }),
   ),
+  http.get('*/api/v1/tickets/:number', ({ params }) =>
+    HttpResponse.json({ ticket: ticketDetailFor(Number(params.number)) }),
+  ),
+  http.get('*/api/v1/tickets/:number/messages', () => HttpResponse.json({ messages: [] })),
+  http.get('*/api/v1/tickets/:number/events', () => HttpResponse.json({ events: [] })),
+  http.get('*/api/v1/canned_responses', () => HttpResponse.json({ canned_responses: [] })),
   http.get('*/api/v1/saved_views', () => HttpResponse.json({ saved_views: [] })),
   http.get('*/api/v1/teams', () => HttpResponse.json({ teams: [] })),
   http.get('*/api/v1/categories', () => HttpResponse.json({ categories: [] })),

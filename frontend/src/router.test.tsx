@@ -21,7 +21,7 @@ describe('router', () => {
     ['/signup', 'Sign up'],
     ['/demo', 'Every side of a support desk, one click away'],
     ['/app/tickets', 'Tickets'],
-    ['/app/tickets/1001', 'Ticket #1001'],
+    ['/app/tickets/1001', '#1001Ticket subject 1001'],
     ['/app/dashboard', 'Dashboard'],
     ['/app/kb', 'Knowledge base'],
     ['/app/kb/3', 'Article'],
