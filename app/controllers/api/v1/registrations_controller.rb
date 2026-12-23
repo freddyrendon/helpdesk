@@ -21,7 +21,7 @@ module Api
 
       # A customer joining an existing organization through its portal.
       def create_customer
-        organization = Organization.where(template: false).find_by!(slug: params[:org_slug])
+        organization = Organization.with_portal.find_by!(slug: params[:org_slug])
 
         sign_up organization.users.create!(user_params.merge(role: "customer"))
       end

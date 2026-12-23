@@ -98,7 +98,32 @@ class TicketUpdater
     end
   end
 
+  # The requester's rating of a solved ticket, given once.
+  def submit_csat(score:, comment: nil)
+    Ticket.transaction do
+      ticket.lock!
+      reject!("Ticket must be solved to rate") unless ticket.status_solved? || ticket.status_closed?
+      reject!("Ticket has already been rated") if ticket.csat_score
+
+      score = Ticket.parse_csat_score(score)
+      reject!("Score must be a whole number from 1 to 5") unless score
+      comment = comment.to_s.strip.presence
+      if comment && comment.length > Ticket::CSAT_COMMENT_LIMIT
+        reject!("Comment is too long (maximum is #{Ticket::CSAT_COMMENT_LIMIT} characters)")
+      end
+
+      ticket.update!(csat_score: score, csat_comment: comment, last_activity_at: Time.current)
+      run_hooks([ record("csat_submitted", score: score) ])
+    end
+    ticket
+  end
+
   private
+    def reject!(message)
+      ticket.errors.add(:base, message)
+      raise ActiveRecord::RecordInvalid, ticket
+    end
+
     def apply_reply_effects(message, status)
       now = Time.current
       unless message.internal?

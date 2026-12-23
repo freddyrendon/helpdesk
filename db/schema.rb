@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_000015) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_000016) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -50,6 +50,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000015) do
     t.index ["blob_id", "variation_digest"], name: "index_active_storage_variant_records_uniqueness", unique: true
   end
 
+  create_table "article_votes", force: :cascade do |t|
+    t.bigint "kb_article_id", null: false
+    t.string "voter_key", null: false
+    t.boolean "helpful", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["kb_article_id", "voter_key"], name: "index_article_votes_on_kb_article_id_and_voter_key", unique: true
+  end
+
   create_table "automation_rules", force: :cascade do |t|
     t.bigint "organization_id", null: false
     t.string "name", null: false
@@ -84,6 +93,37 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000015) do
     t.datetime "updated_at", null: false
     t.index "organization_id, lower((name)::text)", name: "index_categories_on_organization_id_and_lower_name", unique: true
     t.index ["organization_id"], name: "index_categories_on_organization_id"
+  end
+
+  create_table "kb_articles", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.bigint "kb_category_id"
+    t.bigint "author_id"
+    t.string "title", null: false
+    t.string "slug", null: false
+    t.text "body", default: "", null: false
+    t.string "status", default: "draft", null: false
+    t.datetime "published_at"
+    t.integer "helpful_count", default: 0, null: false
+    t.integer "not_helpful_count", default: 0, null: false
+    t.integer "view_count", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["author_id"], name: "index_kb_articles_on_author_id"
+    t.index ["kb_category_id"], name: "index_kb_articles_on_kb_category_id"
+    t.index ["organization_id", "slug"], name: "index_kb_articles_on_organization_id_and_slug", unique: true
+  end
+
+  create_table "kb_categories", force: :cascade do |t|
+    t.bigint "organization_id", null: false
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.string "description"
+    t.integer "position", default: 0, null: false
+    t.string "icon"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["organization_id", "slug"], name: "index_kb_categories_on_organization_id_and_slug", unique: true
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -280,10 +320,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_000015) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "article_votes", "kb_articles", on_delete: :cascade
   add_foreign_key "automation_rules", "organizations", on_delete: :cascade
   add_foreign_key "canned_responses", "organizations", on_delete: :cascade
   add_foreign_key "canned_responses", "users", on_delete: :cascade
   add_foreign_key "categories", "organizations", on_delete: :cascade
+  add_foreign_key "kb_articles", "kb_categories", on_delete: :nullify
+  add_foreign_key "kb_articles", "organizations", on_delete: :cascade
+  add_foreign_key "kb_articles", "users", column: "author_id", on_delete: :nullify
+  add_foreign_key "kb_categories", "organizations", on_delete: :cascade
   add_foreign_key "notifications", "organizations", on_delete: :cascade
   add_foreign_key "notifications", "tickets", on_delete: :cascade
   add_foreign_key "notifications", "users", on_delete: :cascade

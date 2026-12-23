@@ -2,12 +2,12 @@ module Api
   module V1
     class TicketsController < BaseController
       include Pagy::Method
+      include CustomerTicketParams
 
       PER_PAGE = 25
       MAX_PER_PAGE = 100
       STAFF_CREATE_FIELDS = %i[subject description priority channel status category_id requester_id
                                assignee_id team_id].freeze
-      CUSTOMER_CREATE_FIELDS = %i[subject description priority category_id].freeze
       UPDATE_FIELDS = %i[subject status priority assignee_id team_id category_id].freeze
 
       before_action :set_ticket, only: %i[show update events]
@@ -60,15 +60,6 @@ module Api
           attributes.merge(tags: Array(params[:tags]).map(&:to_s))
         end
 
-        def customer_create_attributes
-          attributes = permitted(*CUSTOMER_CREATE_FIELDS).to_h
-          check_references!(attributes)
-          if attributes["priority"].present? && !Ticket::CUSTOMER_PRIORITIES.include?(attributes["priority"])
-            raise ActiveRecord::RecordInvalid, invalid_ticket(:priority, "is not available")
-          end
-          attributes.merge(requester_id: Current.user.id)
-        end
-
         def tag_changes
           { add_tags: params[:add_tags], remove_tags: params[:remove_tags] }.compact
             .transform_values { |names| Array(names).map(&:to_s) }
@@ -88,10 +79,6 @@ module Api
           return if policy(ticket).assign_to?(attributes["assignee_id"].presence)
 
           raise Pundit::NotAuthorizedError
-        end
-
-        def invalid_ticket(attribute, message)
-          Ticket.new.tap { |ticket| ticket.errors.add(attribute, message) }
         end
     end
   end

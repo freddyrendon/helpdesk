@@ -7,6 +7,8 @@ class TicketPolicy < ApplicationPolicy
   def show? = same_organization? && (user.staff? || record.requester_id == user.id)
   def events? = staff?
   def bulk? = user.staff?
+  # Satisfaction is the requester's to give.
+  def rate? = user.customer? && same_organization? && record.requester_id == user.id
 
   def update?
     return false unless staff?

@@ -11,7 +11,12 @@ class Organization < ApplicationRecord
   has_many :automation_rules, dependent: :delete_all
   has_many :outbound_emails, dependent: :delete_all
   has_many :notifications, dependent: :delete_all
+  has_many :kb_articles, dependent: :delete_all
+  has_many :kb_categories, dependent: :delete_all
   has_many :users, dependent: :delete_all
+
+  # Organizations with a public portal; the demo template has none.
+  scope :with_portal, -> { where(template: false) }
 
   before_validation :assign_slug, on: :create
 

@@ -19,6 +19,21 @@ Rails.application.routes.draw do
       post "registrations", to: "registrations#create"
       post "portal/:org_slug/registrations", to: "registrations#create_customer"
       get "me", to: "me#show"
+      resources :kb_articles, only: %i[index show create update destroy]
+      resources :kb_categories, only: %i[index create update destroy]
+      scope "portal/:org_slug", module: :portal, as: :portal do
+        # Public help center.
+        get "/", to: "kb#home", as: :home
+        get "kb", to: "kb#index"
+        get "kb/suggest", to: "kb#suggest"
+        get "kb/:article_slug", to: "kb#show", as: :article
+        post "kb/:article_slug/vote", to: "kb#vote", as: :article_vote
+        # The signed-in customer's own tickets.
+        resources :tickets, param: :number, only: %i[index show create], constraints: { number: /\d+/ } do
+          post "messages", to: "messages#create", on: :member
+          post "csat", to: "csat#create", on: :member
+        end
+      end
       get "config", to: "config#show"
       resource :organization, controller: "organization", only: %i[show update]
       resources :sla_policies, only: %i[index update]

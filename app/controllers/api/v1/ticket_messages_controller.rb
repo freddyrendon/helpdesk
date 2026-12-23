@@ -1,6 +1,8 @@
 module Api
   module V1
     class TicketMessagesController < BaseController
+      include UploadedAttachments
+
       before_action :set_ticket
 
       def index
@@ -15,11 +17,8 @@ module Api
         status = params[:status].presence if Current.user.staff?
         # Setting the status is a ticket change, so it needs the same right as PATCH.
         authorize @ticket, :update? if status
-        # Only real uploads: a string would be read as the signed id of an existing file.
-        files = Array(params[:attachments]).reject { |file| file == "" }
-        unless files.all?(ActionDispatch::Http::UploadedFile)
-          return render json: { errors: [ "Attachments must be uploaded files" ] }, status: :unprocessable_content
-        end
+        files = uploaded_attachments
+        return unless files
 
         updater = TicketUpdater.new(@ticket, actor: Current.user)
         @message = updater.add_message(body: params[:body].to_s, internal: internal, status: status,

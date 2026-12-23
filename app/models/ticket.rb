@@ -7,6 +7,7 @@ class Ticket < ApplicationRecord
   CUSTOMER_PRIORITIES = %w[low normal high].freeze
   # Statuses a ticket can leave by a customer reply.
   REOPENABLE = %w[pending solved].freeze
+  CSAT_COMMENT_LIMIT = 1000
 
   belongs_to :requester, class_name: "User"
   belongs_to :assignee, class_name: "User", optional: true
@@ -90,6 +91,11 @@ class Ticket < ApplicationRecord
   # "ok" | "due_soon" | "breached" | "met"; see SlaCalculator.
   def sla_state(now = Time.current)
     SlaCalculator.state(self, now: now)
+  end
+
+  # 1..5 given as an integer or a digit; nil for anything else (no rounding).
+  def self.parse_csat_score(value)
+    value.to_s.match?(/\A[1-5]\z/) ? value.to_s.to_i : nil
   end
 
   def to_param
