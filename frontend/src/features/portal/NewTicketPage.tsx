@@ -26,7 +26,7 @@ type Values = z.infer<typeof schema>
 export function NewTicketPage() {
   const { slug = '' } = useParams()
   const navigate = useNavigate()
-  const categories = useCategories()
+  const categories = useCategories(slug)
   const [files, setFiles] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
   const create = useCreateTicket(slug, () => setUploading(true))
@@ -72,18 +72,39 @@ export function NewTicketPage() {
         </Labelled>
         <ArticleSuggestions slug={slug} text={subject} />
         <div className="grid gap-5 sm:grid-cols-2">
-          <Labelled label="Category">
-            {(props) => (
-              <NativeSelect {...props} {...register('category_id')}>
-                <option value="">No category</option>
-                {categories.data?.categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
+          <div className="space-y-1.5">
+            <Labelled label="Category">
+              {(props) => (
+                <NativeSelect
+                  {...props}
+                  aria-busy={categories.isFetching}
+                  {...register('category_id')}
+                >
+                  <option value="">
+                    {categories.isLoading ? 'Loading categories…' : 'No category'}
                   </option>
-                ))}
-              </NativeSelect>
+                  {categories.data?.categories.map((category) => (
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+            </Labelled>
+            {categories.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Categories could not be loaded.{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  onClick={() => void categories.refetch()}
+                >
+                  Retry
+                </Button>
+              </p>
             )}
-          </Labelled>
+          </div>
           <Labelled label="Priority">
             {(props) => (
               <NativeSelect {...props} {...register('priority')}>

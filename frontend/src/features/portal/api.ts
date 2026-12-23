@@ -71,9 +71,9 @@ export interface NewTicket {
   category_id?: number
 }
 
-export const useCategories = () =>
+export const useCategories = (slug: string) =>
   useQuery({
-    queryKey: ['portal-categories'],
+    queryKey: [...keys.portal(slug), 'categories'],
     queryFn: () => api<{ categories: { id: number; name: string }[] }>('/categories'),
   })
 
@@ -130,10 +130,10 @@ export const sendMessage = (slug: string, number: number, body: string, files: F
   const form = new FormData()
   form.set('body', body)
   files.forEach((file) => form.append('attachments[]', file))
-  return api<PortalMessage>(`${portalPath(slug)}/tickets/${number}/messages`, {
+  return api<{ message: PortalMessage }>(`${portalPath(slug)}/tickets/${number}/messages`, {
     method: 'POST',
     body: form,
-  })
+  }).then(({ message }) => message)
 }
 
 export function useReply(slug: string, number: number) {
@@ -144,10 +144,16 @@ export function useReply(slug: string, number: number) {
       return sendMessage(slug, number, body, files)
     },
     onSuccess: (message) => {
-      client.setQueryData<TicketThread>(ticketKey(slug, number), (old) =>
+      const key = ticketKey(slug, number)
+      const status = client.getQueryData<TicketThread>(key)?.ticket.status
+      client.setQueryData<TicketThread>(key, (old) =>
         old && { ...old, messages: mergeMessages(old.messages, [message]) },
       )
-      void client.invalidateQueries({ queryKey: [...keys.portal(slug), 'tickets'] })
+      void client.invalidateQueries({ queryKey: [...keys.portal(slug), 'tickets', 'list'] })
+      // A reply reopens these; the cable may not be there to say so.
+      if (status === 'pending' || status === 'solved') {
+        void client.invalidateQueries({ queryKey: key })
+      }
     },
   })
 }

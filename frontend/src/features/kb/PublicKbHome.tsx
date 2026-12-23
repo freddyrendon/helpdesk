@@ -4,6 +4,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Loading, LoadError, Page } from '@/features/portal/states'
 import { useArticles, usePortalHome } from './api'
+import { plainText } from './excerpt'
 import { SearchForm } from './SearchForm'
 
 export function PublicKbHome() {
@@ -61,7 +62,9 @@ export function PublicKbHome() {
                   {article.title}
                 </Link>
               </h2>
-              <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{article.excerpt}</p>
+              <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                {plainText(article.excerpt)}
+              </p>
               {article.category && (
                 <p className="mt-2 text-xs font-medium text-primary">{article.category.name}</p>
               )}

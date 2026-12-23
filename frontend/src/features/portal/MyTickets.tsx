@@ -22,7 +22,6 @@ export function MyTickets() {
   const view = VIEWS.find((v) => v.id === params.get('view')) ?? VIEWS[0]
   const page = Math.max(1, Number(params.get('page')) || 1)
   const q = params.get('q') ?? ''
-  const [text, setText] = useState(q)
   const base = `/o/${slug}/tickets`
 
   const query = new URLSearchParams({ page: String(page) })
@@ -61,26 +60,19 @@ export function MyTickets() {
             </Link>
           ))}
         </nav>
-        <form
-          role="search"
-          onSubmit={(event) => {
-            event.preventDefault()
+        {/* Keyed so the box follows the URL (tabs, back and forward). */}
+        <SearchBox
+          key={q}
+          initial={q}
+          onSearch={(text) =>
             setParams((current) => {
               current.delete('page')
-              if (text.trim()) current.set('q', text.trim())
+              if (text) current.set('q', text)
               else current.delete('q')
               return current
             })
-          }}
-        >
-          <Input
-            type="search"
-            aria-label="Search my requests"
-            placeholder="Search my requests…"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </form>
+          }
+        />
       </div>
       {error ? (
         <LoadError error={error} retry={() => void refetch()} missing="Requests not found" />
@@ -135,5 +127,27 @@ export function MyTickets() {
         </>
       )}
     </Page>
+  )
+}
+
+function SearchBox({ initial, onSearch }: { initial: string; onSearch: (text: string) => void }) {
+  const [text, setText] = useState(initial)
+
+  return (
+    <form
+      role="search"
+      onSubmit={(event) => {
+        event.preventDefault()
+        onSearch(text.trim())
+      }}
+    >
+      <Input
+        type="search"
+        aria-label="Search my requests"
+        placeholder="Search my requests…"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+      />
+    </form>
   )
 }

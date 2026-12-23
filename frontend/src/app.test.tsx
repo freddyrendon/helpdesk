@@ -134,7 +134,8 @@ describe('session', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/demo'))
     expect(signedOut).toBe(true)
     expect(resetCable).toHaveBeenCalled()
-    expect(client.getQueryData(['me'])).toBeUndefined()
+    // The cache is dropped just after the navigation lands.
+    await waitFor(() => expect(client.getQueryData(['me'])).toBeUndefined())
   })
 })
 

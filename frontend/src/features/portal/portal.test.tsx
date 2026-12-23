@@ -83,6 +83,20 @@ describe('public knowledge base', () => {
     expect(queries).toContain('zebra')
   })
 
+  it('shows excerpts without Markdown syntax', async () => {
+    const excerpt = '## Steps\n\n1. Click **Forgot** on the [sign in page](https://x.test/a) with `user_id`...'
+    server.use(
+      http.get(`${API}/kb`, () =>
+        HttpResponse.json({ articles: [{ ...articleSummary, excerpt }] }),
+      ),
+    )
+    renderApp(`${ORG}/kb`)
+
+    expect(
+      await screen.findByText('Steps Click Forgot on the sign in page with user_id...'),
+    ).toBeInTheDocument()
+  })
+
   it('renders an article as Markdown without raw HTML or script links', async () => {
     renderApp(`${ORG}/kb/reset-password`)
 
@@ -179,7 +193,7 @@ describe('new request', () => {
           /name="body"\r\n\r\n(.*)\r\n/.exec(raw)?.[1],
           raw.match(/name="attachments\[\]"/g)?.length,
         ])
-        return HttpResponse.json(portalMessage(1, 'Attachments', false), { status: 201 })
+        return HttpResponse.json({ message: portalMessage(1, 'Attachments', false) }, { status: 201 })
       }),
     )
     const { router } = renderApp(`${ORG}/tickets/new`)
@@ -196,6 +210,52 @@ describe('new request', () => {
       { subject: 'Cannot sign in', description: 'Nothing happens', priority: 'normal', category_id: 7 },
       ['Attachments', 2],
     ])
+  })
+})
+
+describe('new request problems', () => {
+  it('keeps the request and says so when the files cannot be uploaded', async () => {
+    asCustomer()
+    server.use(
+      http.post(`${API}/tickets`, () =>
+        HttpResponse.json({ ticket: portalTicket() }, { status: 201 }),
+      ),
+      http.post(`${API}/tickets/1001/messages`, () =>
+        HttpResponse.json({ errors: ['File type not allowed'] }, { status: 422 }),
+      ),
+    )
+    const { router } = renderApp(`${ORG}/tickets/new`)
+
+    await userEvent.type(await screen.findByLabelText('Subject'), 'Cannot sign in')
+    await userEvent.type(screen.getByLabelText('Description'), 'Nothing happens')
+    await userEvent.upload(screen.getByLabelText('Attachments'), file('a.txt'))
+    await userEvent.click(screen.getByRole('button', { name: 'Submit request' }))
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${ORG}/tickets/1001`))
+    expect(
+      await screen.findByText(/files were not uploaded: File type not allowed/),
+    ).toBeInTheDocument()
+  })
+
+  it('says when categories are loading or could not be loaded, and retries', async () => {
+    asCustomer()
+    let fail = true
+    server.use(
+      http.get('*/api/v1/categories', () =>
+        fail
+          ? new HttpResponse(null, { status: 500 })
+          : HttpResponse.json({ categories: [{ id: 7, name: 'Billing' }] }),
+      ),
+    )
+    renderApp(`${ORG}/tickets/new`)
+
+    expect(await screen.findByRole('option', { name: 'Loading categories…' })).toBeInTheDocument()
+    expect(await screen.findByText('Categories could not be loaded.')).toBeInTheDocument()
+
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByRole('option', { name: 'Billing' })).toBeInTheDocument()
   })
 })
 
@@ -223,6 +283,17 @@ describe('my requests', () => {
 
     expect(await screen.findByText('No requests here')).toBeInTheDocument()
     expect(statuses).toContain('solved,closed')
+  })
+
+  it('clears the search box when a tab drops the search', async () => {
+    asCustomer()
+    renderApp(`${ORG}/tickets?q=printer`)
+    const box = await screen.findByRole('searchbox', { name: 'Search my requests' })
+    expect(box).toHaveValue('printer')
+
+    await userEvent.click(screen.getByRole('link', { name: 'Open' }))
+
+    expect(screen.getByRole('searchbox', { name: 'Search my requests' })).toHaveValue('')
   })
 })
 
@@ -269,23 +340,70 @@ describe('request page', () => {
     expect(screen.queryByLabelText('Your reply')).not.toBeInTheDocument()
   })
 
-  it('sends a reply and shows it once', async () => {
+  const replyReturns = (body: string) =>
+    server.use(
+      http.post(`${API}/tickets/1001/messages`, () =>
+        HttpResponse.json({ message: portalMessage(2, body, false) }, { status: 201 }),
+      ),
+    )
+
+  const reply = async (body: string) => {
+    const box = await screen.findByLabelText('Your reply')
+    await userEvent.type(box, body)
+    await userEvent.click(screen.getByRole('button', { name: 'Send reply' }))
+    return box
+  }
+
+  it('adds the first reply to an empty thread from the POST response', async () => {
+    asCustomer()
+    ticketIs(portalTicket(), [])
+    replyReturns('Still broken')
+    renderApp(`${ORG}/tickets/1001`)
+
+    const box = await reply('Still broken')
+
+    await waitFor(() => expect(box).toHaveValue(''))
+    const thread = screen.getByRole('list', { name: 'Conversation' })
+    expect(within(thread).getByText('Still broken')).toBeInTheDocument()
+    expect(within(thread).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(thread).getAllByText('Maria Lopez')).toHaveLength(2)
+  })
+
+  it('refetches after a reply that reopens the request', async () => {
+    asCustomer()
+    ticketIs(portalTicket({ status: 'pending' }), [])
+    replyReturns('Here you go')
+    renderApp(`${ORG}/tickets/1001`)
+    await screen.findByText('Waiting on you')
+    server.use(
+      http.get(`${API}/tickets/1001`, () =>
+        HttpResponse.json({
+          ticket: portalTicket({ status: 'open' }),
+          messages: [portalMessage(2, 'Here you go', false)],
+        }),
+      ),
+    )
+
+    await reply('Here you go')
+
+    expect(await screen.findByText('Open')).toBeInTheDocument()
+    expect(screen.getAllByText('Here you go')).toHaveLength(1)
+  })
+
+  it('shows why the server refused a reply, keeping the draft', async () => {
     asCustomer()
     ticketIs()
     server.use(
       http.post(`${API}/tickets/1001/messages`, () =>
-        HttpResponse.json(portalMessage(2, 'Still broken', false), { status: 201 }),
+        HttpResponse.json({ errors: ['File type not allowed'] }, { status: 422 }),
       ),
     )
     renderApp(`${ORG}/tickets/1001`)
-    const box = await screen.findByLabelText('Your reply')
-    ticketIs(portalTicket(), [portalMessage(1, 'Try it.'), portalMessage(2, 'Still broken', false)])
 
-    await userEvent.type(box, 'Still broken')
-    await userEvent.click(screen.getByRole('button', { name: 'Send reply' }))
+    const box = await reply('See attached')
 
-    await waitFor(() => expect(box).toHaveValue(''))
-    expect(screen.getAllByText('Still broken')).toHaveLength(1)
+    expect(await screen.findByRole('alert')).toHaveTextContent('File type not allowed')
+    expect(box).toHaveValue('See attached')
   })
 
   it('patches the page from TicketChannel', async () => {

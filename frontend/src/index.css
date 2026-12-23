@@ -129,15 +129,15 @@
     }
 }
 
-/* The portal wears the organization's color (--brand, set by PortalShell). */
+/* The portal wears the organization's color; features/portal/brand.ts picks shades that pass AA. */
 .portal-brand[style*='--brand'] {
     --primary: var(--brand-ink);
-    --primary-foreground: white;
+    --primary-foreground: var(--brand-ink-fg);
     --ring: var(--brand-ink);
 }
 
 .dark .portal-brand[style*='--brand'] {
-    --primary: color-mix(in oklab, var(--brand) 55%, white);
-    --primary-foreground: oklch(0.17 0.03 265);
-    --ring: var(--primary);
+    --primary: var(--brand-dark);
+    --primary-foreground: var(--brand-dark-fg);
+    --ring: var(--brand-dark);
 }
